@@ -1,90 +1,104 @@
-# Test3 — GitHub Pages + Google Apps Script
+# bskpa-system — ระบบบริหารงานบุคคลและกรรมการ (ฉบับ GitHub Pages + Google Apps Script)
 
-โครงสร้างโปรเจกต์สำหรับ deploy frontend บน **GitHub Pages** และใช้ **Google Apps Script** เป็น backend เชื่อม **Google Sheets + Google Drive**
+ย้ายระบบเดิมจาก `C:\xampp\htdocs\bskpa-system` (PHP 8 + MariaDB) มาทำงานบน:
+
+- **Frontend**: GitHub Pages → https://psbsk-school.github.io/pabsksystem/
+- **Backend**: Google Apps Script Web App (Execute as Me, Anyone)
+- **Database**: Google Sheets (`users`, `sessions`, `settings`, `fiscal_years`, …)
+- **ไฟล์ลายเซ็น**: Google Drive (โฟลเดอร์ที่กำหนด)
+
+## สถานะปัจจุบัน (Phase 1 ✅)
+
+| ฟีเจอร์ | สถานะ |
+| --- | --- |
+| Login / Logout / ตรวจสิทธิ์ (token ใน Sheet) | ✅ |
+| จัดการบุคลากร (เพิ่ม/แก้ไข/ลบ/ค้นหา) | ✅ |
+| จัดการกรรมการ (เพิ่ม/แก้ไข/ลบ/ค้นหา/อัปโหลดลายเซ็น/รีเซ็ตรหัสผ่าน) | ✅ |
+| ย้ายข้อมูลจริง 148 คน + ตั้งค่าโรงเรียน + ปีการศึกษา | ✅ |
+| แสดงลายเซ็นผ่าน Apps Script proxy (Drive ปิด cross-site hotlink) | ✅ |
+| หน้าตา dark-glass + วิดเจ็ตปรับขนาดตัวอักษร | ✅ |
+
+เฟสถัดไป: sending PA, ประเมินรอบ 1/2, แต่งตั้งกรรมการ, รายงาน PA3/SUM3/เลื่อนขั้น
+
+## โครงสร้างไฟล์
 
 ```
-.
-├── web/                     # frontend → GitHub Pages
-│   ├── index.html
-│   ├── styles.css
-│   └── app.js               # ใส่ Web App URL ที่นี่
-├── appsscript/              # backend → clasp push ขึ้น Apps Script
-│   ├── appsscript.json
-│   └── Code.gs              # ใส่ Spreadsheet ID / Drive Folder ID ที่นี่
-├── .clasp.json              # scriptId + rootDir
-├── .github/workflows/
-│   └── deploy-pages.yml     # deploy web/ ขึ้น Pages อัตโนมัติ
-└── package.json             # คำสั่งย่อ gas:* / gh:*
+web/                       frontend (deploy ขึ้น Pages อัตโนมัติ)
+  index.html
+  app.js                   API_URL + ตรรกะทั้งหมด
+  styles.css
+  assets/dark-glass.css     copied จากระบบ PHP เดิม
+  assets/fontsize.js       วิดเจ็ต A−/A/A+
+appsscript/                backend (clasp push)
+  Config.gs                Sheet ID, whitelist ทั้งหมด
+  Util.gs                  helper, แฮชรหัส, ตรวจบัตร
+  Auth.gs                  login/token/session
+  Users.gs                 บุคลากร
+  Committee.gs             กรรมการ + ลายเซ็น
+  Import.gs                นำเข้าข้อมูลครั้งแรก + settings
+  Code.gs                  router doGet/doPost
+scripts/
+  export-users.ps1         ดึง users จาก MariaDB → JSON
+  migrate-to-sheets.ps1    ส่ง JSON เข้า Sheet ผ่าน Web App
+  deploy.ps1               clasp push + version + update deployment + health
 ```
 
-## เครื่องมือที่ติดตั้งแล้ว
+## ข้อมูลเข้าสู่ระบบที่ใช้ได้ตอนนี้
 
-| เครื่องมือ | Version | สถานะ |
+| บัญชี | รหัสผ่าน | หมายเหตุ |
 | --- | --- | --- |
-| Git | 2.55.0 | พร้อม (ตั้งค่า user.name / user.email แล้ว) |
-| GitHub CLI (`gh`) | 2.106.0 | ติดตั้งแล้ว **ยังไม่ได้ login** |
-| Google Apps Script CLI (`clasp`) | 3.4.1 | ติดตั้งและ login แล้ว |
+| `admin` | `a632y5` | ผู้ดูแลระบบ (สุ่มตอนย้ายข้อมูล เพราะบัญชีต้นทางไม่มีเลขบัตร) |
+| บุคลากรทั่วไป | `bsk` + 4 หลักสุดท้ายของเลขบัตร | ตามกติกาเดิมใน `save_user.php` |
+| กรรมการ `comNNN` | 6 ตัวอักษร (ตัวเลข 4 + a–z 2) | ดูจากสลิปที่ระบบแสดงตอนเพิ่ม/พิมพ์ |
 
-## 1) ตั้งค่า GitHub (ยังไม่มี repo)
+> ถ้าลืมรหัสของบัญชีที่ไม่มีเลขบัตร ให้ใช้หน้า **แก้ไข → รีเซ็ตรหัสผ่าน** (เฉพาะกรรมการ) หรือรัน `export-users.ps1` อีกครั้งเพื่อดู `password_plain`
 
-เปิด PowerShell ที่โฟลเดอร์นี้ แล้วรัน:
+## การพัฒนา / อัปเดต
 
-```powershell
-gh auth login          # เลือก GitHub.com → HTTPS → Login with web browser
-gh repo create test3 --public --source=. --remote=origin --push
-```
-
-หรือถ้าสร้าง repo ที่เว็บไว้แล้ว:
+### แก้ frontend
 
 ```powershell
-git remote add origin https://github.com/<YOUR_USER>/<REPO>.git
-git branch -M main
-git push -u origin main
+git add -A
+git commit -m "update web"
+git push                      # Pages deploy เอง (GitHub Actions)
 ```
 
-จากนั้นไปที่ **Settings → Pages → Build and deployment → Source: GitHub Actions** (workflow `deploy-pages.yml` จะ deploy โฟลเดอร์ `web/` ให้ทุกครั้งที่ push `main`)
-
-## 2) ตั้งค่า Apps Script
-
-เลือกอย่างใดอย่างหนึ่ง:
-
-**A. สร้างโปรเจกต์ใหม่**
+### แก้ backend
 
 ```powershell
-clasp create --title "test3-api" --type webapp --rootDir appsscript
+powershell -ExecutionPolicy Bypass -File .\scripts\deploy.ps1 -Description "รายละเอียดการแก้"
 ```
 
-**B. ใช้โปรเจกต์ที่มีอยู่**
+สคริปต์จะ `clasp push --force` → สร้าง version ใหม่ → อัปเดต deployment (URL เดิมยังใช้ได้) → ทดสอบ `health`
 
-แก้ `scriptId` ใน `.clasp.json` ด้วย Script ID ของคุณ (ดูได้จาก Apps Script Editor → Project Settings → Script ID) จากนั้น:
+> ถ้า health ขึ้น 403 ให้เปิด Apps Script → Deploy → Manage deployments → ✏️ → Deploy/Allow แล้วรันสคริปต์อีกครั้ง
+
+### ย้ายข้อมูลใหม่จาก MariaDB (ระวัง: จะแทนที่ข้อมูลใน Sheet ทั้งหมด)
 
 ```powershell
-npm run gas:status
-npm run gas:push
+# 1) start DB ถ้ายังไม่รัน
+Start-Process 'C:\xampp\mysql\bin\mysqld.exe' -ArgumentList '--defaults-file=C:\xampp\mysql\bin\my.ini','--standalone'
+
+# 2) ส่งออก + นำเข้า
+powershell -ExecutionPolicy Bypass -File .\scripts\export-users.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\migrate-to-sheets.ps1
 ```
 
-## 3) ตั้งค่า Google Sheet / Drive
+`migrate-to-sheets.ps1` ส่งเป็น UTF-8 bytes (PS 5.1 ถ้าส่ง string จะแปลงเป็น ASCII ทำให้ภาษาไทยกลายเป็น `?`)
 
-1. สร้าง Google Sheet → copy **Spreadsheet ID** จาก URL ไปใส่ `CONFIG.SPREADSHEET_ID` ใน `appsscript/Code.gs`
-2. (ไม่บังคับ) สร้างโฟลเดอร์ใน Drive → copy **Folder ID** ไปใส่ `CONFIG.DRIVE_FOLDER_ID`
-3. แชร์ไฟล์/โฟลเดอร์กับบัญชีที่ deploy Web App (Execute as: Me)
-4. `npm run gas:push`
-5. Apps Script Editor → **Deploy → New deployment → Web app**
-   - Execute as: **Me**
-   - Who has access: **Anyone**
-6. copy Web App URL ไปใส่ `API_URL` ใน `web/app.js`
+## การเชื่อมต่อ
 
-> ถ้า `fetch` จาก GitHub Pages ถูก CORS ปิดกั้น ให้ใช้ JSONP (`?callback=...`) หรือย้ายไปเรียกผ่าน proxy
+- Spreadsheet ID: `1RWwH1HCpLb_b_nV3uRCK2EvtRPHwuFYAIF0d668lvHg`
+- Drive folder ID: `1brllvZdBXq_5O2ELHm7_hpIf_ztuXRlf`
+- Script ID: `1LDFZtsz-ccxRYzW9rZJa5focxK24JcptAqgSzbACVYac_2i_ML2dM_hu`
+- Web App URL: `https://script.google.com/macros/s/AKfycbwAY2s0jvLP6sIQFEohu09ZuZaU5fn7u9cTxpkAVxgWDtXNPlQI73vSZpo_9Tl56JzF/exec`
+- Repo: `https://github.com/psbsk-school/pabsksystem.git`
 
-## 4) ทุกครั้งที่แก้โค้ด
+## กฎสำคัญที่คงจากระบบเดิม
 
-```powershell
-# push ทั้งสองทางในคำสั่งเดียว
-powershell -ExecutionPolicy Bypass -File .\push.ps1 -Message "update"
-
-# หรือแยกคำสั่ง
-npm run gas:push                 # backend -> Apps Script
-git add .; git commit -m "update"; git push   # frontend -> GitHub Pages
-```
-
-คำสั่งอื่น ๆ: `npm run gas:status`, `npm run gas:pull`, `npm run gas:open`, `npm run gas:deploy`, `npm run pages:serve` (ทดสอบเว็บที่เครื่องก่อน push)
+- **ห้าม reuse named placeholder** ใน SQL เดิม (PDO emulate prepares = false) — ฝั่งใหม่ใช้ Sheet แทน แต่ยังคงกติกาข้อมูลเหมือนเดิม
+- รหัสผ่านบุคลากร = `bsk` + 4 หลักท้ายบัตร; กรรมการ = สุ่ม 4 ตัวเลข + 2 ตัวอักษรสลับ
+- ผอ./รองผอ. เลือกกลุ่มงาน/สายชั้นได้หลายค่า และบังคับวิทยฐานะตามประเภทข้าราชการ
+- ลบตัวเอง / admin / กรรมการผ่านหน้าบุคลากรไม่ได้ ต้องใช้หน้ากรรมการ
+- ลายเซ็น ≤ 2MB, เฉพาะ JPG/PNG/WebP
+- ใช้ `--default-character-set=utf8mb4` ทุกครั้งที่ query MariaDB

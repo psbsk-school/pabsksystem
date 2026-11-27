@@ -71,8 +71,8 @@ function validatePersonnel_(b, existing) {
   }
 
   v.salary_rank = clean_(b.salary_rank);
-  if (v.salary_rank) {
-    if (v.salary_rank !== 'ครูผู้ช่วย' && v.salary_rank.indexOf('คศ.') !== 0) throw new ApiError_('อันดับเงินเดือนไม่ถูกต้อง');
+  if (v.salary_rank && CFG.SALARY_RANKS.indexOf(v.salary_rank) === -1) {
+    throw new ApiError_('อันดับเงินเดือนไม่ถูกต้อง');
   }
 
   var sal = clean_(b.salary_amount);

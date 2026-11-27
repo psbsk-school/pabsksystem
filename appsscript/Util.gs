@@ -38,6 +38,15 @@ function sheet_(name, headers) {
   if (!sh) sh = ss.insertSheet(name);
   if (headers && sh.getLastRow() === 0) {
     sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+  } else if (headers) {
+    // เติมหัวคอลัมน์ใหม่ (เช่น updated_at) โดยไม่แตะข้อมูลเดิม
+    var cols = Math.max(headers.length, sh.getLastColumn());
+    var row = sh.getRange(1, 1, 1, cols).getValues()[0];
+    var diff = false;
+    for (var i = 0; i < headers.length; i++) {
+      if (clean_(row[i]) !== headers[i]) { diff = true; break; }
+    }
+    if (diff) sh.getRange(1, 1, 1, headers.length).setValues([headers]);
   }
   return sh;
 }

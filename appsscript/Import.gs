@@ -25,7 +25,13 @@ function apiSettingSave_(b) {
 }
 
 function apiFiscalList_() {
-  return ok_({ years: table_('fiscal_years', CFG.FISCAL_HEADERS) });
+  var subs = table_('pa_submissions', CFG.SUBMISSION_HEADERS);
+  var years = table_('fiscal_years', CFG.FISCAL_HEADERS).map(function (r) {
+    var id = parseInt(r.id, 10);
+    r.subs = subs.filter(function (s) { return parseInt(s.fiscal_year_id, 10) === id; }).length;
+    return publicFiscal_(r);
+  });
+  return ok_({ years: years });
 }
 
 function apiAdminImport_(b) {

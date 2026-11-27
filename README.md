@@ -7,7 +7,7 @@
 - **Database**: Google Sheets (`users`, `sessions`, `settings`, `fiscal_years`, …)
 - **ไฟล์ลายเซ็น**: Google Drive (โฟลเดอร์ที่กำหนด)
 
-## สถานะปัจจุบัน (Phase 1 ✅)
+## สถานะปัจจุบัน (Phase 1 ✅ + Phase 2A ✅)
 
 | ฟีเจอร์ | สถานะ |
 | --- | --- |
@@ -17,8 +17,11 @@
 | ย้ายข้อมูลจริง 148 คน + ตั้งค่าโรงเรียน + ปีการศึกษา | ✅ |
 | แสดงลายเซ็นผ่าน Apps Script proxy (Drive ปิด cross-site hotlink) | ✅ |
 | หน้าตา dark-glass + วิดเจ็ตปรับขนาดตัวอักษร | ✅ |
+| ปีงบ: CRUD, active ปีเดียว, สวิตช์ R1/R2 + ดูผล | ✅ |
+| ครู/รองผอ. ส่งลิงก์ PA 3 รายการ ( upsert ตามปี active ) | ✅ |
+| admin/staff ติดตามการส่ง PA (รายคน/กลุ่มสาระ/สายชั้น + พิมพ์) | ✅ |
 
-เฟสถัดไป: sending PA, ประเมินรอบ 1/2, แต่งตั้งกรรมการ, รายงาน PA3/SUM3/เลื่อนขั้น
+เฟสถัดไป: 2B ประเมินรอบ 1/2 + แต่งตั้งกรรมการ → 2C องค์ประกอบ 2 → 2D องค์ประกอบ 3 → 2E รายงาน PA3/SUM3/เลื่อนขั้น
 
 ## โครงสร้างไฟล์
 
@@ -35,11 +38,13 @@ appsscript/                backend (clasp push)
   Auth.gs                  login/token/session
   Users.gs                 บุคลากร
   Committee.gs             กรรมการ + ลายเซ็น
-  Import.gs                นำเข้าข้อมูลครั้งแรก + settings
+  Import.gs                นำเข้าข้อมูลครั้งแรก + settings + fiscalList
+  Pa.gs                    Phase 2A: ปีงบ / ส่ง PA / ติดตาม / adminUpsert
   Code.gs                  router doGet/doPost
 scripts/
   export-users.ps1         ดึง users จาก MariaDB → JSON
   migrate-to-sheets.ps1    ส่ง JSON เข้า Sheet ผ่าน Web App
+  migrate-phase2a.ps1      ย้าย fiscal_years + pa_submissions (admin-only)
   deploy.ps1               clasp push + version + update deployment + health
 ```
 
@@ -52,6 +57,22 @@ scripts/
 | กรรมการ `comNNN` | 6 ตัวอักษร (ตัวเลข 4 + a–z 2) | ดูจากสลิปที่ระบบแสดงตอนเพิ่ม/พิมพ์ |
 
 > ถ้าลืมรหัสของบัญชีที่ไม่มีเลขบัตร ให้ใช้หน้า **แก้ไข → รีเซ็ตรหัสผ่าน** (เฉพาะกรรมการ) หรือรัน `export-users.ps1` อีกครั้งเพื่อดู `password_plain`
+
+## ใช้งาน Phase 2A (คลิกทีละขั้น)
+
+**admin**
+
+1. เมนู **ปีงบ** → ดูปี `2570` เป็น active, รอบ 1 เปิดประเมิน + เปิดดูผล
+2. กด **เปิด/ปิด R1, ดูผล R1, เปิด/ปิด R2, ดูผล R2** ได้ตามต้องการ (ปีอื่นถูกปิดอัตโนมัติตอนกด `✓ Active`)
+3. กด **+ เพิ่มปีงบ** → ใส่ปี 4 หลัก + วันเริ่ม/สิ้นสุด → **บันทึก**
+4. เมนู **ติดตาม PA** → เลือกปี/มิติ/สถานะ → ดูตารางรายคน หรือแท็บ **กลุ่มสาระ / สายชั้น** → กด **พิมพ์** ได้
+
+**ครู / รองผอ.**
+
+1. เมนู **ส่ง PA** → ระบบโชว์ปี active และสถานะ 0/3 – 3/3
+2. วางลิงก์ Google Drive ของข้อตกลง PA / รายงานรอบ 1 / รายงานรอบ 2 (แชร์ "ทุกคนที่มีลิงก์")
+3. กด **บันทึกลิงก์** → เว้นช่องว่างแล้วบันทึก = ลบลิงก์นั้น
+4. กลับหน้าหลักจะเห็นจำนวนลิงก์ที่ส่งแล้ว
 
 ## การพัฒนา / อัปเดต
 
@@ -88,6 +109,16 @@ powershell -ExecutionPolicy Bypass -File .\scripts\migrate-to-sheets.ps1
 
 > **ตอนนี้ปิด `adminImport` แล้ว** (ค่า `IMPORT_SECRET` ใน `Config.gs` เป็นค่าว่าง) เพื่อป้องกันคนอื่นล้างข้อมูลใน Sheet
 > ถ้าต้องย้ายใหม่จริง ๆ: ตั้งค่า secret ชั่วคราวใน `Config.gs` → รัน `scripts\deploy.ps1` → ย้ายข้อมูล → ตั้งค่าเป็น `''` และ deploy อีกครั้ง
+
+### ย้ายข้อมูล Phase 2A แบบเติมเพิ่ม (ไม่ลบของเดิม)
+
+ใช้ `adminUpsert` (ต้อง login admin ก่อน) แทน secret แบบเดียว:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\migrate-phase2a.ps1 -AdminPassword 'รหัส_admin'
+```
+
+สคริปต์จะนำ `fiscal_years` (3) และ `pa_submissions` (3) จาก MariaDB เขียนทับตาม `id` หรือเพิ่มใหม่ถ้าไม่มี — ปลอดภัยต่อข้อมูลที่แก้ในเว็บแล้ว
 
 ## การเชื่อมต่อ
 

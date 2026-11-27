@@ -22,7 +22,7 @@ var CFG = {
 
   // เตรียมไว้สำหรับเฟสถัดไป
   FISCAL_HEADERS: ['id', 'year_name', 'start_date', 'end_date', 'is_active', 'round1_open', 'round2_open', 'view1_open', 'view2_open'],
-  SUBMISSION_HEADERS: ['id', 'user_id', 'fiscal_year_id', 'pa_agreement_link', 'report_1_link', 'report_2_link'],
+  SUBMISSION_HEADERS: ['id', 'user_id', 'fiscal_year_id', 'pa_agreement_link', 'report_1_link', 'report_2_link', 'updated_at'],
   EVAL_HEADERS: ['id', 'pa_submission_id', 'committee_id', 'round', 'score', 'workload_pass', 'part1_score', 'part2_score', 'comment', 'strengths', 'improvements', 'other_comments', 'status', 'evaluated_at'],
   CRITERIA_HEADERS: ['id', 'track', 'part', 'code', 'title', 'max_points', 'sort_order'],
   EVAL_SCORE_HEADERS: ['id', 'evaluation_id', 'criterion_id', 'level', 'points'],

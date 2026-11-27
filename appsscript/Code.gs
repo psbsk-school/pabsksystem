@@ -22,7 +22,7 @@ function handleAction_(action, b) {
   try {
     switch (action) {
       case 'health':
-        return ok_({ service: 'bskpa-api', version: '2026-11-28.2', at: new Date().toISOString() });
+        return ok_({ service: 'bskpa-api', version: '2026-11-28.3-phase2a', at: new Date().toISOString() });
 
       case 'files':
         return ok_({ files: listDriveFiles_() });
@@ -72,10 +72,33 @@ function handleAction_(action, b) {
       case 'fiscalList':
         requireAuth_(b);
         return apiFiscalList_();
+      case 'fiscalSave':
+        requireAuth_(b, ['admin']);
+        return apiFiscalSave_(b);
+      case 'fiscalActivate':
+        requireAuth_(b, ['admin']);
+        return apiFiscalActivate_(b);
+      case 'fiscalToggle':
+        requireAuth_(b, ['admin']);
+        return apiFiscalToggle_(b);
+      case 'fiscalDelete':
+        requireAuth_(b, ['admin']);
+        return apiFiscalDelete_(b);
 
-      /* ---- one-time migration ---- */
+      /* ---- PA submission ---- */
+      case 'paGet':
+        return apiPaGet_(b, requireAuth_(b, ['teacher', 'deputy']));
+      case 'paSave':
+        return apiPaSave_(b, requireAuth_(b, ['teacher', 'deputy']));
+      case 'paTracking':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiPaTracking_(b);
+
+      /* ---- one-time migration / admin append import ---- */
       case 'adminImport':
         return apiAdminImport_(b);
+      case 'adminUpsert':
+        return apiAdminUpsert_(b, requireAuth_(b, ['admin']));
 
       default:
         return fail_('ไม่พบ action: ' + clean_(action), 404);

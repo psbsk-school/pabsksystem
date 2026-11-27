@@ -113,6 +113,9 @@ function accent(role) {
 
 function navbar() {
   const canManage = user && ['admin', 'staff'].indexOf(user.role) !== -1;
+  const isAdmin = user && user.role === 'admin';
+  const canTrack = user && ['admin', 'staff'].indexOf(user.role) !== -1;
+  const canSubmit = user && ['teacher', 'deputy'].indexOf(user.role) !== -1;
   return '' +
     '<nav class="navbar navbar-expand-lg navbar-dark ' + accent(user.role) + '">' +
       '<div class="container-fluid">' +
@@ -124,6 +127,9 @@ function navbar() {
             '<li class="nav-item"><a class="nav-link" href="#/dashboard">หน้าหลัก</a></li>' +
             (canManage ? '<li class="nav-item"><a class="nav-link" href="#/personnel">บุคลากร</a></li>' +
               '<li class="nav-item"><a class="nav-link" href="#/committees">กรรมการ</a></li>' : '') +
+            (isAdmin ? '<li class="nav-item"><a class="nav-link" href="#/fiscal">ปีงบ</a></li>' : '') +
+            (canTrack ? '<li class="nav-item"><a class="nav-link" href="#/pa-tracking">ติดตาม PA</a></li>' : '') +
+            (canSubmit ? '<li class="nav-item"><a class="nav-link" href="#/pa">ส่ง PA</a></li>' : '') +
           '</ul>' +
           '<div class="d-flex align-items-center gap-2">' +
             '<span class="navbar-text small text-white-50">' + esc(user.name) + ' · ' + esc(ROLE_TH[user.role] || user.role) + '</span>' +
@@ -213,6 +219,8 @@ async function renderDashboard() {
   layout('หน้าหลัก', '<div id="dash">กำลังโหลด…</div>');
   const box = document.getElementById('dash');
   const canManage = ['admin', 'staff', 'director', 'deputy'].indexOf(user.role) !== -1;
+  const canTrack = ['admin', 'staff'].indexOf(user.role) !== -1;
+  const canSubmit = ['teacher', 'deputy'].indexOf(user.role) !== -1;
   try {
     const s = await api('settingsList');
     const st = s.settings || {};
@@ -233,14 +241,43 @@ async function renderDashboard() {
             '<div class="small text-white-50">สิทธิ์ของคุณ</div><div class="h4 mt-2">' + esc(ROLE_TH[user.role] || user.role) + '</div>' +
             '<div class="small text-white-50 mt-2">เข้าสู่ระบบเมื่อ ' + esc(new Date().toLocaleDateString('th-TH')) + '</div></div></div>' +
         '</div>';
-    } else {
-      counts = '<div class="alert alert-info">สวัสดี ' + esc(user.name) + ' — โมดูลการส่ง PA และการประเมินจะเปิดให้ใช้งานในเฟสถัดไป ครับ</div>';
     }
+
+    let paCard = '';
+    if (canSubmit) {
+      const r = await api('paGet');
+      const y = r.year;
+      const sub = r.submission || {};
+      const done = ['pa_agreement_link', 'report_1_link', 'report_2_link'].filter(function (k) { return !!sub[k]; }).length;
+      paCard = '<div class="glass-card card mb-4"><div class="card-body">' +
+        '<h5 class="card-title">📤 ข้อตกลง PA และรายงาน</h5>' +
+        (y
+          ? '<div class="text-white-50 small mb-2">ปีงบ ' + esc(y.year_name) +
+            ' · ส่งแล้ว <strong class="text-white">' + done + '/3</strong> ลิงก์</div>' +
+            '<div class="d-flex flex-wrap gap-2 mb-3">' +
+              '<span class="badge ' + (sub.pa_agreement_link ? 'text-bg-success' : 'text-bg-secondary') + '">ข้อตกลง PA</span>' +
+              '<span class="badge ' + (sub.report_1_link ? 'text-bg-success' : 'text-bg-secondary') + '">รายงานรอบ 1</span>' +
+              '<span class="badge ' + (sub.report_2_link ? 'text-bg-success' : 'text-bg-secondary') + '">รายงานรอบ 2</span>' +
+            '</div>'
+          : '<div class="alert alert-warning py-2">ยังไม่มีปีงบ active — ติดต่อ admin ก่อนส่ง PA</div>') +
+        '<a class="btn btn-sm btn-success" href="#/pa">เปิดหน้าส่ง PA</a>' +
+      '</div></div>';
+    }
+
+    let shortcuts = '<div class="d-flex flex-wrap gap-2 mb-4">';
+    if (user.role === 'admin') shortcuts += '<a class="btn btn-sm btn-outline-primary" href="#/fiscal">📅 จัดการปีงบ</a>';
+    if (canTrack) shortcuts += '<a class="btn btn-sm btn-outline-info" href="#/pa-tracking">📊 ติดตามการส่ง PA</a>';
+    if (!canManage && !canSubmit) {
+      shortcuts += '<span class="text-white-50 small align-self-center">สวัสดี ' + esc(user.name) +
+        ' — โมดูลประเมินจะเปิดให้ใช้งานในเฟสถัดไปครับ</span>';
+    }
+    shortcuts += '</div>';
+
     box.innerHTML = '' +
       '<div class="glass-card card mb-4"><div class="card-body">' +
         '<h5 class="card-title">' + esc(st.school_name || 'bskpa-system') + '</h5>' +
         '<div class="text-white-50 small">' + esc(st.affiliation || '') + '</div>' +
-      '</div></div>' + counts;
+      '</div></div>' + paCard + shortcuts + counts;
   } catch (err) {
     box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
   }
@@ -561,6 +598,344 @@ async function renderCommitteeForm(id) {
   });
 }
 
+/* ---------- Phase 2A: ปีงบ / ส่ง PA / ติดตาม ---------- */
+const DIM_COL = { pa: 'pa_agreement_link', r1: 'report_1_link', r2: 'report_2_link' };
+const DIM_LABEL = { pa: 'ข้อตกลง PA (ส่งเล่ม)', r1: 'รายงานรอบ 1', r2: 'รายงานรอบ 2' };
+const POSITION_ORDER = {
+  'ผู้อำนวยการ': 0, 'รองผู้อำนวยการ': 1, 'ครู': 2,
+  'ครูผู้ช่วย': 3, 'ครูผู้สอน': 4, 'ครูพี่เลี้ยง': 5
+};
+let paTrackState = { year: 0, dim: 'pa', st: 'all' };
+
+function onOff(v, onText, offText) {
+  return '<span class="badge ' + (v ? 'text-bg-success' : 'text-bg-secondary') + '">' +
+    esc(v ? onText : offText) + '</span>';
+}
+
+async function renderFiscal() {
+  layout('ปีงบประมาณ', '<div id="fyBox">กำลังโหลด…</div>');
+  const box = document.getElementById('fyBox');
+  try {
+    const r = await api('fiscalList');
+    const years = r.years || [];
+    const addForm = '' +
+      '<form class="glass-card card mb-4" id="fyAdd"><div class="card-body p-3">' +
+        '<div class="row g-2 align-items-end">' +
+          '<div class="col-md-3"><label class="form-label small">ปีงบ (4 หลัก) *</label>' +
+            '<input class="form-control" name="year_name" maxlength="4" pattern="\\d{4}" inputmode="numeric" placeholder="2570" required></div>' +
+          '<div class="col-md-3"><label class="form-label small">วันเริ่ม</label>' +
+            '<input class="form-control" type="date" name="start_date"></div>' +
+          '<div class="col-md-3"><label class="form-label small">วันสิ้นสุด</label>' +
+            '<input class="form-control" type="date" name="end_date"></div>' +
+          '<div class="col-md-3"><button class="btn btn-primary w-100" type="submit">+ เพิ่มปีงบ</button></div>' +
+        '</div>' +
+      '</div></form>';
+
+    const rows = years.map(function (y) {
+      const canDelete = y.subs === 0;
+      const toggle = function (field, openText, closeText) {
+        return '<button class="btn btn-sm ' + (y[field] ? 'btn-outline-danger' : 'btn-outline-success') +
+          '" data-fy-action="toggle" data-id="' + y.id + '" data-field="' + field + '">' +
+          (y[field] ? closeText : openText) + '</button>';
+      };
+      return '<tr' + (y.is_active ? ' class="table-success"' : '') + '>' +
+        '<td><strong>' + esc(y.year_name) + '</strong>' + (y.is_active ? ' <span class="badge text-bg-success">active</span>' : '') + '</td>' +
+        '<td class="small">' + esc(y.start_date || '-') + ' → ' + esc(y.end_date || '-') + '</td>' +
+        '<td>' + y.subs + ' รายการ</td>' +
+        '<td>' + onOff(y.round1_open, 'ประเมินเปิด', 'ประเมินปิด') + '<br>' + onOff(y.view1_open, 'เห็นผลเปิด', 'เห็นผลปิด') + '</td>' +
+        '<td>' + onOff(y.round2_open, 'ประเมินเปิด', 'ประเมินปิด') + '<br>' + onOff(y.view2_open, 'เห็นผลเปิด', 'เห็นผลปิด') + '</td>' +
+        '<td>' +
+          (y.is_active ? '' : '<button class="btn btn-sm btn-success" data-fy-action="activate" data-id="' + y.id + '">✓ Active</button> ') +
+          toggle('round1_open', 'เปิด R1', 'ปิด R1') + ' ' +
+          toggle('view1_open', 'ดูผล R1', 'ปิดดู R1') + ' ' +
+          toggle('round2_open', 'เปิด R2', 'ปิด R2') + ' ' +
+          toggle('view2_open', 'ดูผล R2', 'ปิดดู R2') + ' ' +
+          (canDelete ? '<button class="btn btn-sm btn-outline-danger" data-fy-action="delete" data-id="' + y.id + '">ลบ</button>' : '') +
+        '</td>' +
+        '<td><form class="fy-date" data-id="' + y.id + '">' +
+          '<input class="form-control form-control-sm mb-1" type="date" name="start_date" value="' + esc(y.start_date) + '">' +
+          '<input class="form-control form-control-sm mb-1" type="date" name="end_date" value="' + esc(y.end_date) + '">' +
+          '<button class="btn btn-sm btn-outline-primary" type="submit">บันทึกวันที่</button>' +
+        '</form></td>' +
+      '</tr>';
+    }).join('') || '<tr><td colspan="7">ยังไม่มีปีงบประมาณ</td></tr>';
+
+    box.innerHTML = addForm +
+      '<div class="glass-card card"><div class="card-body p-3 table-responsive">' +
+        '<table class="table table-striped table-hover table-dark mb-0"><thead><tr>' +
+          '<th>ปีงบ</th><th>ช่วงวันที่</th><th>PA</th><th>รอบ 1</th><th>รอบ 2</th>' +
+          '<th style="min-width:360px">สวิตช์</th><th style="width:200px">แก้วันที่</th>' +
+        '</tr></thead><tbody>' + rows + '</tbody></table>' +
+      '</div></div>' +
+      '<p class="small text-white-50">กรรมการให้คะแนนได้เฉพาะรอบที่ “เปิด” ของปี active — ปิดรอบแล้วจะบันทึกคะแนนย้อนหลังไม่ได้ (กฎเดิม)</p>';
+
+    document.getElementById('fyAdd').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const f = e.currentTarget;
+      try {
+        await api('fiscalSave', {
+          year_name: f.elements['year_name'].value.trim(),
+          start_date: f.elements['start_date'].value,
+          end_date: f.elements['end_date'].value
+        });
+        msg('เพิ่มปีงบเรียบร้อย');
+        await renderFiscal();
+      } catch (err) { msg(err.message, 'danger'); }
+    });
+    box.querySelectorAll('[data-fy-action]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        const op = btn.dataset.fyAction;
+        try {
+          if (op === 'activate') {
+            if (!confirm('ตั้งปีนี้เป็น active? ปีอื่นจะถูกปิดอัตโนมัติ')) return;
+            await api('fiscalActivate', { id: btn.dataset.id });
+          } else if (op === 'toggle') {
+            await api('fiscalToggle', { id: btn.dataset.id, field: btn.dataset.field });
+          } else if (op === 'delete') {
+            if (!confirm('ลบปีงบนี้?')) return;
+            await api('fiscalDelete', { id: btn.dataset.id });
+          }
+          msg('บันทึกเรียบร้อย');
+          await renderFiscal();
+        } catch (err) { msg(err.message, 'danger'); }
+      });
+    });
+    box.querySelectorAll('form.fy-date').forEach(function (f) {
+      f.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        try {
+          await api('fiscalSave', {
+            id: f.dataset.id,
+            start_date: f.elements['start_date'].value,
+            end_date: f.elements['end_date'].value
+          });
+          msg('บันทึกวันที่เรียบร้อย');
+          await renderFiscal();
+        } catch (err) { msg(err.message, 'danger'); }
+      });
+    });
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
+async function renderPaForm() {
+  layout('ส่งข้อตกลง PA', '<div id="paBox">กำลังโหลด…</div>');
+  const box = document.getElementById('paBox');
+  try {
+    const r = await api('paGet');
+    const y = r.year;
+    const sub = r.submission || {};
+    if (!y) {
+      box.innerHTML = '<div class="alert alert-warning">ยังไม่มีปีงบ active — ติดต่อ admin ให้ตั้งปี active ก่อนจึงจะส่ง PA ได้</div>';
+      return;
+    }
+    const fields = [
+      ['pa_agreement_link', '1. ลิงก์ข้อตกลง PA (Google Drive)'],
+      ['report_1_link', '2. ลิงก์รายงานผล รอบที่ 1'],
+      ['report_2_link', '3. ลิงก์รายงานผล รอบที่ 2']
+    ];
+    const inputs = fields.map(function (f) {
+      const k = f[0];
+      const done = !!sub[k];
+      return '<div class="mb-3">' +
+        '<label class="form-label">' + esc(f[1]) + ' ' + onOff(done, 'ส่งแล้ว', 'ยังไม่ส่ง') + '</label>' +
+        '<input class="form-control" type="url" name="' + k + '" maxlength="500" ' +
+          'placeholder="https://drive.google.com/…" value="' + esc(sub[k] || '') + '">' +
+        (done ? '<div class="form-text"><a href="' + esc(sub[k]) + '" target="_blank" rel="noopener">เปิดลิงก์เดิม</a> · เว้นว่างแล้วบันทึก = ลบลิงก์นี้</div>' : '') +
+      '</div>';
+    }).join('');
+
+    box.innerHTML = '<form class="glass-card card" id="paF"><div class="card-body p-4">' +
+      '<h5 class="card-title">ปีงบ ' + esc(y.year_name) + '</h5>' +
+      '<div class="small text-white-50 mb-3">' +
+        onOff(y.round1_open, 'รอบ 1 เปิดประเมิน', 'รอบ 1 ปิดประเมิน') + ' ' +
+        onOff(y.round2_open, 'รอบ 2 เปิดประเมิน', 'รอบ 2 ปิดประเมิน') +
+      '</div>' + inputs +
+      '<div class="form-text mb-3">แชร์ไฟล์เป็น “ทุกคนที่มีลิงก์” ก่อนวางลิงก์ ไม่เช่นนั้นกรรมการจะเปิดไม่ได้</div>' +
+      '<button class="btn btn-success" type="submit">บันทึกลิงก์</button> ' +
+      '<a class="btn btn-outline-secondary" href="#/dashboard">กลับ</a>' +
+      (sub.updated_at ? '<div class="small text-white-50 mt-3">อัปเดตล่าสุด: ' + esc(sub.updated_at) + '</div>' : '') +
+    '</div></form>';
+
+    document.getElementById('paF').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const f = e.currentTarget;
+      const payload = {};
+      Object.keys(DIM_COL).forEach(function (k) { payload[k] = f.elements[DIM_COL[k]].value.trim(); });
+      try {
+        const out = await api('paSave', payload);
+        msg('บันทึกเรียบร้อย (ส่งแล้ว ' + out.saved + '/3 ลิงก์)');
+        await renderPaForm();
+      } catch (err) { msg(err.message, 'danger'); }
+    });
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
+function paGroupRows_(rows, keyFn, keys, col) {
+  const out = {};
+  keys.concat(['__empty']).forEach(function (k) { out[k] = { total: 0, sent: 0 }; });
+  rows.forEach(function (r) {
+    const ks = keyFn(r);
+    ks.forEach(function (k) {
+      if (!out[k]) out[k] = { total: 0, sent: 0 };
+      out[k].total++;
+      if (r[col]) out[k].sent++;
+    });
+  });
+  return out;
+}
+
+function paGroupTable_(title, data) {
+  let html = '<div class="glass-card card mb-3"><div class="card-header"><strong>' + esc(title) + '</strong></div>' +
+    '<div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0"><thead><tr>' +
+      '<th>กลุ่ม</th><th class="text-end">ทั้งหมด</th><th class="text-end">ส่งแล้ว</th>' +
+      '<th class="text-end">ยังไม่ส่ง</th><th style="min-width:150px">% ส่ง</th>' +
+    '</tr></thead><tbody>';
+  Object.keys(data).forEach(function (k) {
+    const v = data[k];
+    if (!v.total) return;
+    const miss = v.total - v.sent;
+    const pct = Math.round(v.sent / v.total * 100);
+    const cls = pct === 100 ? 'bg-success' : (pct >= 50 ? 'bg-info' : 'bg-warning');
+    html += '<tr><td>' + (k === '__empty' ? '<span class="text-white-50">— ไม่ระบุ —</span>' : esc(k)) + '</td>' +
+      '<td class="text-end">' + v.total + '</td>' +
+      '<td class="text-end text-success">' + v.sent + '</td>' +
+      '<td class="text-end ' + (miss ? 'text-danger fw-bold' : '') + '">' + miss + '</td>' +
+      '<td><div class="progress" style="height:18px"><div class="progress-bar ' + cls + '" style="width:' + pct + '%">' + pct + '%</div></div></td></tr>';
+  });
+  return html + '</tbody></table></div></div>';
+}
+
+async function renderPaTracking() {
+  layout('ติดตามการส่ง PA', '<div id="trackBox">กำลังโหลด…</div>');
+  const box = document.getElementById('trackBox');
+  try {
+    const [ys, tr] = await Promise.all([
+      api('fiscalList'),
+      api('paTracking', { year: paTrackState.year })
+    ]);
+    const years = ys.years || [];
+    const y = tr.year;
+    if (!y) {
+      box.innerHTML = '<div class="alert alert-warning">ยังไม่มีปีงบประมาณในระบบ</div>';
+      return;
+    }
+    paTrackState.year = y.id;
+    const rows = tr.rows || [];
+    const counts = tr.counts || {};
+    const col = DIM_COL[paTrackState.dim];
+
+    const cards = Object.keys(DIM_LABEL).map(function (k) {
+      const c = counts[k] || { sent: 0, total: rows.length };
+      return '<div class="col-md-4"><div class="glass-card card p-3 text-center h-100">' +
+        '<div class="small text-white-50">' + esc(DIM_LABEL[k]) + '</div>' +
+        '<div class="h4 mb-0">' + c.sent + ' <small class="text-white-50">/ ' + c.total + '</small></div>' +
+      '</div></div>';
+    }).join('');
+
+    const yearOpts = years.map(function (v) {
+      return '<option value="' + v.id + '"' + (v.id === y.id ? ' selected' : '') + '>' +
+        esc(v.year_name) + (v.is_active ? ' (active)' : '') + '</option>';
+    }).join('');
+    const dimOpts = Object.keys(DIM_LABEL).map(function (k) {
+      const c = counts[k] || { sent: 0, missing: 0 };
+      return '<option value="' + k + '"' + (paTrackState.dim === k ? ' selected' : '') + '>' +
+        esc(DIM_LABEL[k]) + ' (ส่ง ' + c.sent + ' / ไม่ส่ง ' + c.missing + ')</option>';
+    }).join('');
+    const stOpts = [['all', 'ทั้งหมด (' + rows.length + ')'], ['sent', 'ส่งแล้ว'], ['missing', 'ยังไม่ส่ง']].map(function (o) {
+      return '<option value="' + o[0] + '"' + (paTrackState.st === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+    }).join('');
+
+    const linkCell = function (v) {
+      return v
+        ? '<a class="badge text-bg-success text-decoration-none" href="' + esc(v) + '" target="_blank" rel="noopener">✓ ส่งแล้ว</a>'
+        : '<span class="badge text-bg-secondary">✗ ยังไม่ส่ง</span>';
+    };
+    const shown = rows.filter(function (r) {
+      if (paTrackState.st === 'sent') return !!r[col];
+      if (paTrackState.st === 'missing') return !r[col];
+      return true;
+    });
+    const personRows = shown.map(function (r, i) {
+      return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.name) + '</td>' +
+        '<td>' + esc(r.position || '-') + '</td>' +
+        '<td>' + linkCell(r.pa_agreement_link) + '</td>' +
+        '<td>' + linkCell(r.report_1_link) + '</td>' +
+        '<td>' + linkCell(r.report_2_link) + '</td>' +
+        '<td><strong>' + r.n + '/3</strong></td>' +
+        '<td class="small">' + esc(r.updated_at || '-') + '</td></tr>';
+    }).join('') || '<tr><td colspan="8" class="text-center text-white-50 py-4">— ไม่มีข้อมูลตามเงื่อนไข —</td></tr>';
+
+    const SUBJECTS = ['ภาษาไทย', 'คณิตศาสตร์', 'วิทยาศาสตร์และเทคโนโลยี', 'สังคมศึกษาฯ',
+      'สุขศึกษาและพลศึกษา', 'ศิลปะ', 'การงานอาชีพ', 'ภาษาต่างประเทศ', 'ปฐมวัย', 'ผู้บริหาร'];
+    const GRADES = ['อ.1', 'อ.2', 'อ.3', 'ป.1', 'ป.2', 'ป.3', 'ป.4', 'ป.5', 'ป.6'];
+    const subject = paGroupRows_(rows, function (r) {
+      return SUBJECTS.indexOf(r.subject_group) !== -1 ? [r.subject_group] : ['__empty'];
+    }, SUBJECTS, col);
+    const grade = paGroupRows_(rows, function (r) {
+      const gs = (r.grade_level || []).filter(function (g) { return GRADES.indexOf(g) !== -1; });
+      return gs.length ? gs : ['__empty'];
+    }, GRADES, col);
+    const dimTabs = function (prefix) {
+      let nav = '<ul class="nav nav-pills mb-2">';
+      let panes = '<div class="tab-content">';
+      Object.keys(DIM_LABEL).forEach(function (k, i) {
+        const id = prefix + '-' + k;
+        nav += '<li class="nav-item"><button class="nav-link btn-sm ' + (i === 0 ? 'active' : '') +
+          '" data-bs-toggle="tab" data-bs-target="#' + id + '" type="button">' + esc(DIM_LABEL[k]) + '</button></li>';
+        panes += '<div class="tab-pane fade ' + (i === 0 ? 'show active' : '') + '" id="' + id + '">' +
+          paGroupTable_((prefix === 'sj' ? 'กลุ่มสาระ' : 'สายชั้น') + ' — ' + DIM_LABEL[k], prefix === 'sj' ? subject : grade) + '</div>';
+      });
+      return nav + '</ul>' + panes + '</div>';
+    };
+
+    box.innerHTML = '' +
+      '<div class="row g-2 mb-3 no-print">' +
+        '<div class="col-md-4"><label class="form-label small">ปีงบประมาณ</label>' +
+          '<select class="form-select" id="trYear">' + yearOpts + '</select></div>' +
+        '<div class="col-md-4"><label class="form-label small">มิติการส่ง</label>' +
+          '<select class="form-select" id="trDim">' + dimOpts + '</select></div>' +
+        '<div class="col-md-2"><label class="form-label small">สถานะ</label>' +
+          '<select class="form-select" id="trSt">' + stOpts + '</select></div>' +
+        '<div class="col-md-2 d-grid align-self-end"><button class="btn btn-outline-light" id="trPrint" type="button">🖨️ พิมพ์</button></div>' +
+      '</div>' +
+      '<p class="text-white-50 small">ปีงบ ' + esc(y.year_name) + ' — แสดง ' + shown.length + ' คน ' +
+        '(มิติ ' + esc(DIM_LABEL[paTrackState.dim]) + ': ส่งแล้ว ' + shown.filter(function (r) { return !!r[col]; }).length + ')</p>' +
+      '<div class="row g-2 mb-3">' + cards + '</div>' +
+      '<ul class="nav nav-tabs no-print" role="tablist">' +
+        '<li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#m-person" type="button">รายคน</button></li>' +
+        '<li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#m-subject" type="button">กลุ่มสาระ</button></li>' +
+        '<li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#m-grade" type="button">สายชั้น</button></li>' +
+      '</ul>' +
+      '<div class="tab-content">' +
+        '<div class="tab-pane fade show active" id="m-person"><div class="glass-card card"><div class="card-body p-3 table-responsive">' +
+          '<table class="table table-sm table-striped table-hover table-dark mb-0"><thead><tr>' +
+            '<th>#</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>ข้อตกลง PA</th><th>รายงานรอบ 1</th>' +
+            '<th>รายงานรอบ 2</th><th>ครบ</th><th>อัปเดตล่าสุด</th>' +
+          '</tr></thead><tbody>' + personRows + '</tbody></table>' +
+        '</div></div></div>' +
+        '<div class="tab-pane fade" id="m-subject">' + dimTabs('sj') + '</div>' +
+        '<div class="tab-pane fade" id="m-grade">' + dimTabs('gr') + '</div>' +
+      '</div>';
+
+    document.getElementById('trYear').addEventListener('change', function () {
+      paTrackState.year = parseInt(this.value, 10); renderPaTracking();
+    });
+    document.getElementById('trDim').addEventListener('change', function () {
+      paTrackState.dim = this.value; renderPaTracking();
+    });
+    document.getElementById('trSt').addEventListener('change', function () {
+      paTrackState.st = this.value; renderPaTracking();
+    });
+    document.getElementById('trPrint').addEventListener('click', function () { window.print(); });
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
 /* ---------- router ---------- */
 async function route() {
   const parts = (location.hash || '#/login').replace(/^#\/?/, '').split('/');
@@ -582,6 +957,27 @@ async function route() {
     if (page === 'committees') {
       if (!parts[1]) return await renderCommittees();
       if (parts[2] === 'edit') return await renderCommitteeForm(parts[1]);
+    }
+    if (page === 'fiscal') {
+      if (user.role !== 'admin') {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะ admin ที่จัดการปีงบได้</div>');
+        return;
+      }
+      return await renderFiscal();
+    }
+    if (page === 'pa') {
+      if (['teacher', 'deputy'].indexOf(user.role) === -1) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะครู/รองผู้อำนวยการที่ส่ง PA ได้</div>');
+        return;
+      }
+      return await renderPaForm();
+    }
+    if (page === 'pa-tracking') {
+      if (['admin', 'staff'].indexOf(user.role) === -1) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะ admin/เจ้าหน้าที่ที่ติดตาม PA ได้</div>');
+        return;
+      }
+      return await renderPaTracking();
     }
     location.hash = '#/dashboard';
   } catch (err) {

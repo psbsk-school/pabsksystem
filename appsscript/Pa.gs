@@ -155,6 +155,7 @@ function apiPaSave_(b, me) {
   if (found) {
     vals.updated_at = stamp;
     updateRec_('pa_submissions', CFG.SUBMISSION_HEADERS, 'id', found.id, vals);
+    found = getRec_('pa_submissions', CFG.SUBMISSION_HEADERS, 'id', found.id);
   } else {
     var rec = {
       id: nextId_('pa_submissions', CFG.SUBMISSION_HEADERS),

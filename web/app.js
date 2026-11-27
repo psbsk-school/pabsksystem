@@ -762,7 +762,7 @@ async function renderPaForm() {
       e.preventDefault();
       const f = e.currentTarget;
       const payload = {};
-      Object.keys(DIM_COL).forEach(function (k) { payload[k] = f.elements[DIM_COL[k]].value.trim(); });
+      Object.keys(DIM_COL).forEach(function (k) { payload[DIM_COL[k]] = f.elements[DIM_COL[k]].value.trim(); });
       try {
         const out = await api('paSave', payload);
         msg('บันทึกเรียบร้อย (ส่งแล้ว ' + out.saved + '/3 ลิงก์)');

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test3 — Pages + Apps Script</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <h1>Test3</h1>
+    <p class="sub">Frontend: GitHub Pages · Backend: Google Apps Script (Sheets / Drive)</p>
+
+    <section>
+      <h2>Connection</h2>
+      <pre id="status">checking...</pre>
+    </section>
+
+    <section>
+      <h2>Add row to Google Sheet</h2>
+      <div class="row">
+        <input id="value" placeholder="ข้อความใหม่">
+        <button id="add">เพิ่ม</button>
+      </div>
+      <pre id="result"></pre>
+    </section>
+
+    <section>
+      <h2>Rows</h2>
+      <pre id="rows">-</pre>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

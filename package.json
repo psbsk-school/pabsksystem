@@ -1,0 +1,17 @@
+{
+  "name": "test3-pages-appsscript",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GitHub Pages frontend + Google Apps Script backend (Google Sheets / Drive)",
+  "scripts": {
+    "gas:login": "clasp login",
+    "gas:status": "clasp status",
+    "gas:push": "clasp push",
+    "gas:pull": "clasp pull",
+    "gas:deploy": "clasp deploy",
+    "gas:open": "clasp open",
+    "gh:login": "gh auth login",
+    "gh:status": "gh auth status",
+    "pages:serve": "npx --yes serve web"
+  }
+}

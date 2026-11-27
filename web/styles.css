@@ -1,0 +1,20 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+body { margin: 0; padding: 2rem 1rem; }
+main { max-width: 680px; margin: 0 auto; }
+h1 { margin-bottom: .25rem; }
+.sub { color: #888; margin-top: 0; }
+section { margin-top: 1.75rem; }
+h2 { font-size: 1rem; }
+pre, input, button {
+  font: inherit;
+  border: 1px solid #8886;
+  border-radius: 8px;
+  padding: .6rem .8rem;
+}
+pre { overflow-x: auto; white-space: pre-wrap; background: #8881; }
+.row { display: flex; gap: .5rem; }
+.row input { flex: 1; }
+button { cursor: pointer; }

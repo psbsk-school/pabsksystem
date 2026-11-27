@@ -116,6 +116,7 @@ function navbar() {
   const isAdmin = user && user.role === 'admin';
   const canTrack = user && ['admin', 'staff'].indexOf(user.role) !== -1;
   const canSubmit = user && ['teacher', 'deputy'].indexOf(user.role) !== -1;
+  const canC2Score = user && ['teacher', 'deputy', 'director', 'admin'].indexOf(user.role) !== -1;
   const isCommittee = user && user.role === 'committee';
   return '' +
     '<nav class="navbar navbar-expand-lg navbar-dark ' + accent(user.role) + '">' +
@@ -130,9 +131,12 @@ function navbar() {
               '<li class="nav-item"><a class="nav-link" href="#/committees">กรรมการ</a></li>' : '') +
             (isAdmin ? '<li class="nav-item"><a class="nav-link" href="#/fiscal">ปีงบ</a></li>' : '') +
             (canTrack ? '<li class="nav-item"><a class="nav-link" href="#/pa-tracking">ติดตาม PA</a></li>' +
-              '<li class="nav-item"><a class="nav-link" href="#/assign">แต่งตั้ง</a></li>' : '') +
+              '<li class="nav-item"><a class="nav-link" href="#/assign">แต่งตั้งกรรมการ</a></li>' +
+              '<li class="nav-item"><a class="nav-link" href="#/comp2-assign">แต่งตั้ง อป.2</a></li>' +
+              '<li class="nav-item"><a class="nav-link" href="#/comp2-overview">ภาพรวม อป.2</a></li>' : '') +
             (canSubmit ? '<li class="nav-item"><a class="nav-link" href="#/pa">ส่ง PA</a></li>' +
               '<li class="nav-item"><a class="nav-link" href="#/results">ผลประเมิน</a></li>' : '') +
+            (canC2Score ? '<li class="nav-item"><a class="nav-link" href="#/comp2">ให้คะแนน อป.2</a></li>' : '') +
             (isCommittee ? '<li class="nav-item"><a class="nav-link" href="#/committee">งานประเมิน</a></li>' : '') +
           '</ul>' +
           '<div class="d-flex align-items-center gap-2">' +
@@ -1499,7 +1503,8 @@ async function renderResults() {
     box.innerHTML = '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">' +
       '<select class="form-select form-select-sm" id="resYear" style="width:auto">' + yearOpts + '</select>' +
       '<div class="d-flex gap-2"><button class="btn btn-outline-light btn-sm" id="resPrint">🖨️ พิมพ์</button>' +
-      '<a class="btn btn-outline-secondary btn-sm" href="#/dashboard">← หน้าหลัก</a></div></div>' + cards;
+      '<a class="btn btn-outline-secondary btn-sm" href="#/dashboard">← หน้าหลัก</a></div></div>' +
+      cards + c2ResultCard_(r.comp2);
     document.getElementById('resYear').addEventListener('change', function () {
       resultState.year = parseInt(this.value, 10) || 0; renderResults();
     });
@@ -1507,6 +1512,514 @@ async function renderResults() {
   } catch (err) {
     box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
   }
+}
+
+/* ---------- Phase 2C: องค์ประกอบที่ 2 ---------- */
+const C2_PART_LABEL = { part1: 'ตอนที่ 1 (เต็ม 6)', part2: 'ตอนที่ 2 (เต็ม 4)' };
+let c2AssignState = {
+  year: 0, tab: 'p1', userId: 0, evaluator: '', part: 'part1',
+  filter: { subject: '', grade: '', ptype: '', standing: '' }
+};
+let c2DeskState = { year: 0, tab: 'part1', search: '' };
+let c2OverviewState = { year: 0 };
+
+function c2EvaluatorOptions_(list, selected, part) {
+  let out = '<option value="">-- เลือกผู้ประเมิน --</option>';
+  list.forEach(function (ev) {
+    const cats = ev.cats || [];
+    const dual = cats.indexOf('รองสายชั้น') !== -1 && cats.indexOf('รองกลุ่มงาน') !== -1;
+    const vals = dual
+      ? [
+          { value: ev.id + ':grade', label: ev.name + ' [รองสายชั้น: ' + (ev.grade_level || []).join(', ') + ']' },
+          { value: ev.id + ':dept', label: ev.name + ' [รองกลุ่มงาน: ' + (ev.department || []).join(', ') + ']' }
+        ]
+      : [{ value: String(ev.id), label: ev.name + ' [' + (cats.join('/') || ev.role) + ']' }];
+    vals.forEach(function (v) {
+      const mode = v.value.indexOf(':') !== -1 ? v.value.split(':')[1] : '';
+      const bad = (mode === 'grade' && part === 'part1') || (mode === 'dept' && part === 'part2');
+      out += '<option value="' + esc(v.value) + '"' + (v.value === selected ? ' selected' : '') +
+        (bad ? ' disabled' : '') + '>' + esc(v.label) + '</option>';
+    });
+  });
+  return out;
+}
+
+function c2ProgressBadge_(pg, need2) {
+  if (!pg) return '<span class="badge text-bg-secondary">ยังไม่แต่งตั้ง</span>';
+  if (pg.full) return '<span class="badge text-bg-success">ครบ</span>';
+  if (pg.c1 + pg.c2 > 0) {
+    return '<span class="badge text-bg-warning">บางส่วน ' + pg.c1 + '+' + pg.c2 + '</span>';
+  }
+  return '<span class="badge text-bg-secondary">ยังไม่แต่งตั้ง</span>';
+}
+
+function c2YearOptions_(years, current) {
+  return years.map(function (y) {
+    return '<option value="' + y.id + '"' + (y.id === current ? ' selected' : '') + '>' +
+      esc(y.year_name) + (y.is_active ? ' (active)' : '') + '</option>';
+  }).join('') || '<option value="">— ไม่มีปีงบ —</option>';
+}
+
+async function renderComp2Assign() {
+  layout('แต่งตั้งผู้ประเมิน องค์ประกอบที่ 2', '<div id="c2AssignBox">กำลังโหลด…</div>');
+  const box = document.getElementById('c2AssignBox');
+  try {
+    const r = await api('comp2Data');
+    const years = r.years || [];
+    const ee = r.evaluatees || [];
+    const evs = r.evaluators || [];
+    const cands = r.candidates || {};
+    const asgs = r.assignments || [];
+    const cmap = {};
+    evs.forEach(function (v) { cmap[v.id] = v.name; });
+    const active = years.filter(function (y) { return y.is_active; })[0];
+    if (!c2AssignState.year || !years.some(function (y) { return y.id === c2AssignState.year; })) {
+      c2AssignState.year = active ? active.id : (years[0] ? years[0].id : 0);
+    }
+    if (!ee.some(function (p) { return p.id === c2AssignState.userId; })) c2AssignState.userId = 0;
+    if (!evs.some(function (v) { return String(v.id) === String(c2AssignState.evaluator).split(':')[0]; })) {
+      c2AssignState.evaluator = '';
+    }
+    if (c2AssignState.part !== 'part1' && c2AssignState.part !== 'part2') c2AssignState.part = 'part1';
+
+    let p1 = '';
+    let p2 = '';
+    if (c2AssignState.tab === 'p1') {
+      const sel = ee.filter(function (p) { return p.id === c2AssignState.userId; })[0];
+      let blocks = '<p class="small text-white-50 mb-3">เลือกครู/รองผอ. ทางด้านซ้าย แล้วเพิ่ม/ถอดผู้ประเมินรายตอน (ตอน 1 ได้ 1 คน · ตอน 2 ครูได้ 2 คน รองได้ 1 คน)</p>';
+      if (sel) {
+        const kind = sel.role === 'deputy' ? 'deputy' : 'teacher';
+        const need2 = kind === 'teacher' ? 2 : 1;
+        const pg = (r.progress || {})[sel.id + '|' + c2AssignState.year];
+        blocks += '<div class="mb-3">' + c2ProgressBadge_(pg, need2) +
+          ' <span class="small text-white-50">ตอน 2 ต้อง ' + need2 + ' คน</span></div>';
+        blocks += ['part1', 'part2'].map(function (part) {
+          const list = asgs.filter(function (a) {
+            return a.user_id === sel.id && a.fiscal_year_id === c2AssignState.year && a.part === part;
+          });
+          const current = list.length
+            ? list.map(function (a) {
+                return '<span class="badge text-bg-info me-1 mb-1">' + esc(cmap[a.evaluator_id] || ('#' + a.evaluator_id)) + '</span>' +
+                  '<form class="c2a-del d-inline" data-id="' + a.id + '">' +
+                    '<button class="btn btn-sm btn-outline-danger py-0 mb-1" type="submit">ถอด</button></form>';
+              }).join('')
+            : '<span class="text-white-50 small">ยังไม่มีผู้ประเมินตอนนี้</span>';
+          const opts = '<option value="">-- เลือกผู้ประเมิน --</option>' +
+            ((cands[String(sel.id)] || {})[part] || []).map(function (o) {
+              return '<option value="' + esc(o.value) + '">' + esc(o.label) + ' — ' + esc(o.reason || '') + '</option>';
+            }).join('');
+          const full = list.length >= (part === 'part1' ? 1 : need2);
+          return '<div class="border rounded p-2 mb-2">' +
+            '<strong>' + C2_PART_LABEL[part] + '</strong> ' +
+            '<small class="text-white-50">(สูงสุด ' + (part === 'part1' ? 1 : need2) + ' คน)</small>' +
+            '<div class="mt-1 mb-2">' + current + '</div>' +
+            (full
+              ? '<p class="small text-white-50 mb-0">ครบจำนวนแล้ว — ถอดคนเดิมก่อนจึงเพิ่มคนใหม่ได้</p>'
+              : '<form class="c2a-add d-flex gap-2" data-part="' + part + '">' +
+                  '<select class="form-select form-select-sm" name="evaluator_id" required>' + opts + '</select>' +
+                  '<button class="btn btn-sm btn-primary" type="submit">+ เพิ่ม</button></form>') +
+            '</div>';
+        }).join('');
+        blocks += '<p class="small text-white-50 mb-0">ผู้ประเมินที่แสดงในตัวเลือก = ผู้ที่มีสิทธิ์ตามกติกา (สังกัดกลุ่มงาน/สายชั้นตรงกัน) และไม่ใช่ตัวเอง</p>';
+      }
+      p1 = '<div class="glass-card card mb-3"><div class="card-body p-3">' +
+        '<form class="row g-2 align-items-end mb-3"><div class="col-md-8">' +
+          '<label class="form-label small">ผู้รับการประเมิน</label>' +
+          '<select class="form-select" id="c2aUser" required><option value="">-- เลือก --</option>' +
+          ee.map(function (p) {
+            return '<option value="' + p.id + '"' + (p.id === c2AssignState.userId ? ' selected' : '') + '>' +
+              esc(p.name + ' (' + p.position + ')') + '</option>';
+          }).join('') + '</select></div></form>' + blocks +
+        '</div></div>';
+    } else {
+      const csel = evs.filter(function (v) { return String(v.id) === String(c2AssignState.evaluator).split(':')[0]; })[0];
+      let body = '<p class="small text-white-50 mb-3">เลือกผู้ประเมินทางด้านซ้ายก่อน ระบบจะแสดงเฉพาะครู/รองที่ผู้นั้นมีสิทธิ์ประเมิน ติ๊กแล้วกด “⚡ ให้กับคนที่เลือก” (ไม่ได้ติ๊กไว้ล่วงหน้า)</p>';
+      if (csel) {
+        const eligible = function (uid, part) {
+          const list = (cands[String(uid)] || {})[part] || [];
+          return list.some(function (o) { return o.value === c2AssignState.evaluator; });
+        };
+        const rows = ee.filter(function (p) { return eligible(p.id, c2AssignState.part); }).map(function (p) {
+          const assigned = function (part) {
+            return asgs.filter(function (a) {
+              return a.user_id === p.id && a.fiscal_year_id === c2AssignState.year && a.part === part;
+            }).map(function (a) {
+              return '<span class="badge ' + (a.evaluator_id === csel.id ? 'text-bg-success' : 'text-bg-secondary') + ' me-1">' +
+                esc(cmap[a.evaluator_id] || ('#' + a.evaluator_id)) + '</span>';
+            }).join('') || '<span class="text-white-50">—</span>';
+          };
+          const pg = (r.progress || {})[p.id + '|' + c2AssignState.year];
+          return '<tr data-uid="' + p.id + '" data-subject="' + esc(p.subject_group || '') +
+            '" data-ptype="' + esc(p.personnel_type || '') + '" data-standing="' + esc(p.academic_standing || '') +
+            '" data-grades="' + esc(JSON.stringify(p.grade_level || [])) + '">' +
+            '<td><input class="form-check-input c2a-check" type="checkbox"></td>' +
+            '<td>' + esc(p.name) + '</td>' +
+            '<td>' + c2ProgressBadge_(pg) + '</td>' +
+            '<td>' + assigned('part1') + '</td>' +
+            '<td>' + assigned('part2') + '</td>' +
+            '<td><button type="button" class="btn btn-sm btn-primary c2a-one" data-uid="' + p.id + '">บันทึกตอนนี้</button></td>' +
+            '</tr>';
+        }).join('');
+        body = '<div class="row g-2 align-items-end mb-2 p-2 rounded" style="background:rgba(255,255,255,.05)">' +
+          '<div class="col-md-2"><label class="form-label small">กลุ่มสาระ</label><select class="form-select form-select-sm" id="c2aFSubject">' + filterOptions_(SUBJECTS, c2AssignState.filter.subject) + '</select></div>' +
+          '<div class="col-md-2"><label class="form-label small">สายชั้น</label><select class="form-select form-select-sm" id="c2aFGrade">' + filterOptions_(GRADES, c2AssignState.filter.grade) + '</select></div>' +
+          '<div class="col-md-2"><label class="form-label small">ประเภท</label><select class="form-select form-select-sm" id="c2aFPtype">' + filterOptions_(PERSONNEL_TYPES, c2AssignState.filter.ptype) + '</select></div>' +
+          '<div class="col-md-2"><label class="form-label small">วิทยฐานะ</label><select class="form-select form-select-sm" id="c2aFStanding">' + filterOptions_(STANDINGS, c2AssignState.filter.standing) + '</select></div>' +
+          '<div class="col-md-2"><label class="form-label small">ตอนที่ให้</label>' +
+            '<select class="form-select form-select-sm" id="c2aPart">' +
+              '<option value="part1"' + (c2AssignState.part === 'part1' ? ' selected' : '') + '>ตอนที่ 1 (เต็ม 6)</option>' +
+              '<option value="part2"' + (c2AssignState.part === 'part2' ? ' selected' : '') + '>ตอนที่ 2 (เต็ม 4)</option>' +
+            '</select></div>' +
+          '<div class="col-md-2"><span class="small text-white-50 d-block" id="c2aCount"></span>' +
+            '<button type="button" class="btn btn-sm btn-warning" id="c2aBulkBtn">⚡ ให้กับคนที่เลือก</button>' +
+            '<button type="button" class="btn btn-sm btn-outline-secondary" id="c2aSelAll">เลือกทั้งหมด</button>' +
+            '<button type="button" class="btn btn-sm btn-outline-secondary" id="c2aSelNone">ยกเลิก</button></div>' +
+        '</div>' +
+        '<div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0 align-middle" id="c2aTable">' +
+          '<thead><tr><th></th><th>ผู้รับการประเมิน</th><th>สถานะ</th><th>ตอนที่ 1</th><th>ตอนที่ 2</th><th>เพิ่ม</th></tr></thead>' +
+          '<tbody>' + (rows || '<tr><td colspan="6" class="text-center text-white-50 py-4">ไม่มีรายชื่อที่ผู้นี้มีสิทธิ์ประเมิน (ตรวจสังกัด/สายชั้นในหน้าบุคลากร)</td></tr>') + '</tbody></table></div>' +
+        '<p class="small text-white-50 mt-2">รองผอ. ที่มีทั้งสายชั้นและกลุ่มงานจะแสดงเป็น 2 ตัวตน: รองสายชั้นให้ตอน 2 / รองกลุ่มงานให้ตอน 1</p>';
+      }
+      p2 = '<div class="glass-card card mb-3"><div class="card-body p-3">' +
+        '<label class="form-label small">ผู้ประเมิน</label>' +
+        '<select class="form-select mb-3" id="c2aEval">' + c2EvaluatorOptions_(evs, c2AssignState.evaluator, c2AssignState.part) + '</select>' +
+        body + '</div></div>';
+    }
+
+    box.innerHTML = '<div class="glass-card card mb-3"><div class="card-body p-3 row g-2 align-items-end">' +
+      '<div class="col-md-4"><label class="form-label small">ปีงบประมาณ</label>' +
+      '<select class="form-select" id="c2aYear">' + c2YearOptions_(years, c2AssignState.year) + '</select></div></div></div>' +
+      '<ul class="nav nav-tabs mb-3 no-print">' +
+        '<li class="nav-item"><button class="nav-link ' + (c2AssignState.tab === 'p1' ? 'active' : '') + '" data-c2atab="p1" type="button">วิธีที่ 1: เลือกครู → เลือกผู้ประเมิน</button></li>' +
+        '<li class="nav-item"><button class="nav-link ' + (c2AssignState.tab === 'p2' ? 'active' : '') + '" data-c2atab="p2" type="button">วิธีที่ 2: เลือกผู้ประเมิน → เลือกครู</button></li>' +
+      '</ul>' + p1 + p2;
+
+    document.getElementById('c2aYear').addEventListener('change', function () {
+      c2AssignState.year = parseInt(this.value, 10) || 0; renderComp2Assign();
+    });
+    box.querySelectorAll('[data-c2atab]').forEach(function (b) {
+      b.addEventListener('click', function () { c2AssignState.tab = b.dataset.c2atab; renderComp2Assign(); });
+    });
+
+    if (c2AssignState.tab === 'p1') {
+      const us = document.getElementById('c2aUser');
+      if (us) us.addEventListener('change', function () {
+        c2AssignState.userId = parseInt(this.value, 10) || 0; renderComp2Assign();
+      });
+      box.querySelectorAll('form.c2a-add').forEach(function (f) {
+        f.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          try {
+            const out = await api('comp2AssignAdd', {
+              fiscal_year_id: c2AssignState.year,
+              user_id: c2AssignState.userId,
+              part: f.dataset.part,
+              evaluator_id: f.elements.evaluator_id.value
+            });
+            await renderComp2Assign();
+            msg('แต่งตั้ง' + C2_PART_LABEL[out.part] + 'เรียบร้อย');
+          } catch (err) { msg(err.message, 'danger'); }
+        });
+      });
+      box.querySelectorAll('form.c2a-del').forEach(function (f) {
+        f.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          if (!confirm('ถอดผู้ประเมินคนนี้ออก?')) return;
+          try {
+            await api('comp2AssignDelete', { fiscal_year_id: c2AssignState.year, id: f.dataset.id });
+            await renderComp2Assign();
+            msg('ถอดผู้ประเมินเรียบร้อย');
+          } catch (err) { msg(err.message, 'danger'); }
+        });
+      });
+    } else {
+      const es = document.getElementById('c2aEval');
+      if (es) es.addEventListener('change', function () {
+        c2AssignState.evaluator = this.value; renderComp2Assign();
+      });
+      const ps = document.getElementById('c2aPart');
+      if (ps) ps.addEventListener('change', function () {
+        c2AssignState.part = this.value; renderComp2Assign();
+      });
+      const table = document.getElementById('c2aTable');
+      if (table) {
+        const visible = function () {
+          return Array.prototype.slice.call(table.querySelectorAll('tbody tr[data-uid]'))
+            .filter(function (tr) { return tr.style.display !== 'none'; });
+        };
+        const syncAll = function () {
+          const rows = visible();
+          const head = document.getElementById('c2aCheckAll');
+          if (head) head.checked = rows.length > 0 && rows.every(function (tr) {
+            return tr.querySelector('.c2a-check').checked;
+          });
+        };
+        const apply = function () {
+          const f = c2AssignState.filter;
+          let n = 0;
+          visible().forEach(function (tr) { tr.style.display = ''; });
+          table.querySelectorAll('tbody tr[data-uid]').forEach(function (tr) {
+            let grades = [];
+            try { grades = JSON.parse(tr.dataset.grades || '[]'); } catch (e) { grades = []; }
+            const hit = (!f.subject || f.subject === '__empty' ? !f.subject || tr.dataset.subject === '' : tr.dataset.subject === f.subject) &&
+              (!f.grade || (f.grade === '__empty' ? grades.length === 0 : grades.indexOf(f.grade) !== -1)) &&
+              (!f.ptype || (f.ptype === '__empty' ? tr.dataset.ptype === '' : tr.dataset.ptype === f.ptype)) &&
+              (!f.standing || (f.standing === '__empty' ? tr.dataset.standing === '' : tr.dataset.standing === f.standing));
+            tr.style.display = hit ? '' : 'none';
+            if (hit) n++;
+          });
+          const cnt = document.getElementById('c2aCount');
+          if (cnt) cnt.textContent = 'แสดง ' + n + ' คน';
+          syncAll();
+        };
+        [['c2aFSubject', 'subject'], ['c2aFGrade', 'grade'], ['c2aFPtype', 'ptype'], ['c2aFStanding', 'standing']].forEach(function (pair) {
+          const el = document.getElementById(pair[0]);
+          if (el) el.addEventListener('change', function () { c2AssignState.filter[pair[1]] = this.value; apply(); });
+        });
+        table.querySelectorAll('.c2a-check').forEach(function (cb) { cb.addEventListener('change', syncAll); });
+        document.getElementById('c2aSelAll').addEventListener('click', function () {
+          visible().forEach(function (tr) { tr.querySelector('.c2a-check').checked = true; }); syncAll();
+        });
+        document.getElementById('c2aSelNone').addEventListener('click', function () {
+          visible().forEach(function (tr) { tr.querySelector('.c2a-check').checked = false; }); syncAll();
+        });
+        const saveOne = async function (uid) {
+          try {
+            const out = await api('comp2AssignAdd', {
+              fiscal_year_id: c2AssignState.year,
+              user_id: uid,
+              part: document.getElementById('c2aPart').value,
+              evaluator_id: c2AssignState.evaluator
+            });
+            await renderComp2Assign();
+            msg('แต่งตั้ง' + C2_PART_LABEL[out.part] + 'เรียบร้อย');
+          } catch (err) { msg(err.message, 'danger'); }
+        };
+        table.querySelectorAll('.c2a-one').forEach(function (b) {
+          b.addEventListener('click', function () { saveOne(b.dataset.uid); });
+        });
+        document.getElementById('c2aBulkBtn').addEventListener('click', async function () {
+          const ids = visible().filter(function (tr) { return tr.querySelector('.c2a-check').checked; })
+            .map(function (tr) { return tr.dataset.uid; });
+          if (!ids.length) { msg('ไม่มีรายชื่อที่ติ๊กเลือก', 'danger'); return; }
+          if (!confirm('ให้เป็นผู้ประเมิน' + C2_PART_LABEL[document.getElementById('c2aPart').value] + ' ให้ ' + ids.length + ' คนที่เลือก?')) return;
+          try {
+            const out = await api('comp2AssignBulk', {
+              fiscal_year_id: c2AssignState.year,
+              part: document.getElementById('c2aPart').value,
+              evaluator_id: c2AssignState.evaluator,
+              user_ids: ids
+            });
+            await renderComp2Assign();
+            msg('ตั้งแล้ว ' + out.saved + ' คน · ข้าม ' + out.skipped + ' · ชื่อซ้ำ ' + out.self + ' · ครบแล้ว ' + out.full + ' · ไม่มีสิทธิ์ ' + out.not_allowed);
+          } catch (err) { msg(err.message, 'danger'); }
+        });
+        apply();
+      }
+    }
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
+function c2CollectScores_(onlyUid) {
+  const out = {};
+  document.querySelectorAll('#c2dForm input.c2-radio:checked').forEach(function (el) {
+    if (onlyUid && el.dataset.uid !== String(onlyUid)) return;
+    out[el.dataset.uid] = parseInt(el.dataset.score, 10);
+  });
+  return out;
+}
+
+async function c2SaveScores_(scores, rowOnly) {
+  const keys = Object.keys(scores);
+  if (!keys.length) { msg('ยังไม่ได้เลือกคะแนน', 'danger'); return; }
+  const noteEl = document.getElementById('c2dNote');
+  const payload = {
+    fiscal_year_id: c2DeskState.year,
+    part: c2DeskState.tab,
+    scores: scores,
+    note: noteEl ? noteEl.value.trim() : ''
+  };
+  if (rowOnly) payload.row_only = rowOnly;
+  try {
+    const out = await api('comp2Save', payload);
+    await renderComp2Desk();
+    msg('บันทึก ' + out.saved + ' คนเรียบร้อย' + (out.skipped ? ' · ข้าม ' + out.skipped + ' (' + out.reasons.join('; ') + ')' : ''));
+  } catch (err) { msg(err.message, 'danger'); }
+}
+
+async function renderComp2Desk() {
+  layout('ให้คะแนน องค์ประกอบที่ 2', '<div id="c2DeskBox">กำลังโหลด…</div>');
+  const box = document.getElementById('c2DeskBox');
+  try {
+    const r = await api('comp2MyTasks', { year: c2DeskState.year });
+    const years = r.years || [];
+    if (!c2DeskState.year || !years.some(function (y) { return y.id === c2DeskState.year; })) {
+      c2DeskState.year = r.year ? r.year.id : (years[0] ? years[0].id : 0);
+    }
+    const part = c2DeskState.tab;
+    const rows = (r.rows || []).filter(function (row) {
+      if (c2DeskState.search && row.name.toLowerCase().indexOf(c2DeskState.search.toLowerCase()) === -1) return false;
+      return part === 'part1' ? row.allowed1 : row.allowed2;
+    });
+    const trs = rows.map(function (row) {
+      const levels = (r.rubric[row.kind] || {})[part] || [];
+      const current = part === 'part1' ? row.my1 : row.my2;
+      const radios = levels.map(function (lv) {
+        const id = 'c2_' + row.id + '_' + lv.level;
+        return '<input type="radio" class="btn-check c2-radio" name="c2_' + row.id + '" id="' + id + '" ' +
+          'data-uid="' + row.id + '" data-score="' + lv.level + '" value="' + lv.level + '"' +
+          (Number(current) === lv.level ? ' checked' : '') +
+          ' title="' + esc(lv.level + ' ' + lv.label + ' — ' + lv.desc) + '">' +
+          '<label class="btn btn-outline-' + (part === 'part1' ? 'primary' : 'success') + ' btn-sm" for="' + id + '">' +
+          lv.level + '</label>';
+      }).join('');
+      const sum = row.summary || {};
+      return '<tr data-name="' + esc(row.name.toLowerCase()) + '">' +
+        '<td><input class="form-check-input c2d-check" type="checkbox"></td>' +
+        '<td class="text-nowrap">' + esc(row.name) + '<div class="small text-white-50">' + esc(row.position || '-') + '</div></td>' +
+        '<td>' + (row.kind === 'deputy' ? '<span class="badge text-bg-warning">รองผอ.</span>' : '<span class="badge text-bg-info">ครู</span>') + '</td>' +
+        '<td><div class="btn-group" role="group">' + radios + '</div></td>' +
+        '<td class="text-nowrap">' + (sum.total !== null && sum.total !== undefined ? sum.total + ' → ' + sum.final : '—') + '</td>' +
+        '<td><button type="button" class="btn btn-sm btn-outline-primary c2d-row" data-uid="' + row.id + '">บันทึก</button></td>' +
+        '</tr>';
+    }).join('');
+
+    const levels = (r.rubric.teacher || {})[part] || [];
+    const bulkOpts = levels.slice().reverse().map(function (lv) {
+      return '<option value="' + lv.level + '">' + lv.level + ' (' + esc(lv.label) + ')</option>';
+    }).join('');
+
+    box.innerHTML = '<div class="glass-card card mb-3"><div class="card-body p-3 row g-2 align-items-end">' +
+      '<div class="col-md-4"><label class="form-label small">ปีงบประมาณ</label>' +
+      '<select class="form-select" id="c2dYear">' + c2YearOptions_(years, c2DeskState.year) + '</select></div>' +
+      '<div class="col-md-4"><label class="form-label small">ค้นชื่อ</label>' +
+      '<input class="form-control" id="c2dSearch" value="' + esc(c2DeskState.search) + '" placeholder="พิมพ์ชื่อ…"></div>' +
+      '</div></div>' +
+      '<ul class="nav nav-tabs mb-3 no-print">' +
+        '<li class="nav-item"><button class="nav-link ' + (part === 'part1' ? 'active' : '') + '" data-c2dtab="part1" type="button">ตอนที่ 1 — ผลงาน/รางวัล (เต็ม 6)</button></li>' +
+        '<li class="nav-item"><button class="nav-link ' + (part === 'part2' ? 'active' : '') + '" data-c2dtab="part2" type="button">ตอนที่ 2 — การมีส่วนร่วม (เต็ม 4)</button></li>' +
+      '</ul>' +
+      '<div class="glass-card card mb-3"><div class="card-body p-3">' +
+        '<p class="small text-white-50">สเกล: ' + levels.map(function (lv) { return lv.level + ' ' + lv.label; }).join(' · ') +
+        ' · part2 ของครูเฉลี่ย 2 คน · เทียบช่วง 1–2→2, 3–4→4, 5–6→6, 7–8→8, 9–10→10</p>' +
+        '<div class="d-flex flex-wrap gap-2 align-items-end mb-2">' +
+          '<div><label class="form-label small mb-0">ใส่คะแนนให้คนที่ติ๊ก</label>' +
+          '<select class="form-select form-select-sm" id="c2dBulkScore"><option value="">-- เลือกคะแนน --</option>' + bulkOpts + '</select></div>' +
+          '<button type="button" class="btn btn-sm btn-warning" id="c2dBulkSet">⚡ ใส่ให้ที่เลือก</button>' +
+          '<button type="button" class="btn btn-sm btn-outline-secondary" id="c2dSelAll">เลือกทั้งหมด</button>' +
+          '<button type="button" class="btn btn-sm btn-outline-secondary" id="c2dSelNone">ยกเลิก</button>' +
+          '<div><label class="form-label small mb-0">หมายเหตุ (แนบกับแถวที่บันทึก)</label>' +
+          '<input class="form-control form-control-sm" id="c2dNote" maxlength="500" style="width:280px"></div>' +
+        '</div>' +
+        '<form id="c2dForm"><div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0 align-middle">' +
+          '<thead><tr><th></th><th>ผู้รับการประเมิน</th><th>ประเภท</th><th>ระดับคะแนน</th><th>สรุปปัจจุบัน</th><th></th></tr></thead>' +
+          '<tbody>' + (trs || '<tr><td colspan="6" class="text-center text-white-50 py-4">ไม่มีรายชื่อที่ท่านได้รับแต่งตั้งในตอนนี้ (ติดต่อ admin)</td></tr>') + '</tbody></table></div></form>' +
+        '<div class="d-flex flex-wrap gap-2 mt-3">' +
+          '<button type="button" class="btn btn-success" id="c2dSaveAll">💾 บันทึกทั้งหมดในตอนนี้</button>' +
+          '<a class="btn btn-outline-secondary" href="#/dashboard">← หน้าหลัก</a>' +
+        '</div>' +
+      '</div></div>';
+
+    document.getElementById('c2dYear').addEventListener('change', function () {
+      c2DeskState.year = parseInt(this.value, 10) || 0; renderComp2Desk();
+    });
+    box.querySelectorAll('[data-c2dtab]').forEach(function (b) {
+      b.addEventListener('click', function () { c2DeskState.tab = b.dataset.c2dtab; renderComp2Desk(); });
+    });
+    document.getElementById('c2dSearch').addEventListener('change', function () {
+      c2DeskState.search = this.value.trim(); renderComp2Desk();
+    });
+    document.getElementById('c2dSelAll').addEventListener('click', function () {
+      document.querySelectorAll('#c2dForm .c2d-check').forEach(function (cb) { cb.checked = true; });
+    });
+    document.getElementById('c2dSelNone').addEventListener('click', function () {
+      document.querySelectorAll('#c2dForm .c2d-check').forEach(function (cb) { cb.checked = false; });
+    });
+    document.getElementById('c2dBulkSet').addEventListener('click', function () {
+      const lv = document.getElementById('c2dBulkScore').value;
+      if (!lv) { msg('กรุณาเลือกคะแนนก่อน', 'danger'); return; }
+      let n = 0;
+      document.querySelectorAll('#c2dForm tbody tr').forEach(function (tr) {
+        const cb = tr.querySelector('.c2d-check');
+        if (cb && cb.checked) {
+          const radio = tr.querySelector('input.c2-radio[data-score="' + lv + '"]');
+          if (radio) { radio.checked = true; n++; }
+        }
+      });
+      if (!n) msg('ยังไม่ได้ติ๊กเลือกแถว', 'danger');
+    });
+    document.querySelectorAll('#c2dForm .c2d-row').forEach(function (b) {
+      b.addEventListener('click', function () { c2SaveScores_(c2CollectScores_(b.dataset.uid), b.dataset.uid); });
+    });
+    document.getElementById('c2dSaveAll').addEventListener('click', function () {
+      c2SaveScores_(c2CollectScores_(null), null);
+    });
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
+async function renderComp2Overview() {
+  layout('ภาพรวม องค์ประกอบที่ 2', '<div id="c2OverviewBox">กำลังโหลด…</div>');
+  const box = document.getElementById('c2OverviewBox');
+  try {
+    const r = await api('comp2Overview', { year: c2OverviewState.year });
+    const years = r.years || [];
+    if (!c2OverviewState.year || !years.some(function (y) { return y.id === c2OverviewState.year; })) {
+      c2OverviewState.year = r.year ? r.year.id : (years[0] ? years[0].id : 0);
+    }
+    const trs = (r.rows || []).map(function (row) {
+      const s = row.summary || {};
+      const scores = (row.scores || []).map(function (x) {
+        return '<div class="small">' + esc(x.part_label) + ': ' + esc(x.score) +
+          ' <span class="text-white-50">(' + esc(x.evaluator_name) + ')</span>' +
+          (x.note ? ' <span class="text-warning">📝 ' + esc(x.note) + '</span>' : '') + '</div>';
+      }).join('');
+      return '<tr><td>' + esc(row.name) + '</td><td>' + esc(row.position || '-') + '</td>' +
+        '<td>' + (s.part1 !== null && s.part1 !== undefined ? s.part1 : '—') + '</td>' +
+        '<td>' + (s.part2 !== null && s.part2 !== undefined ? s.part2 + ' <small class="text-white-50">(' + s.count2 + ' คน)</small>' : '—') + '</td>' +
+        '<td>' + (s.total !== null && s.total !== undefined ? s.total : '—') + '</td>' +
+        '<td>' + (s.final !== null && s.final !== undefined ? '<strong>' + s.final + '</strong>' : '—') + '</td>' +
+        '<td>' + scores + '</td></tr>';
+    }).join('');
+    box.innerHTML = '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">' +
+      '<select class="form-select form-select-sm" id="c2oYear" style="width:auto">' + c2YearOptions_(years, c2OverviewState.year) + '</select>' +
+      '<div class="d-flex gap-2"><button class="btn btn-sm btn-outline-light" id="c2oPrint">🖨️ พิมพ์</button>' +
+      '<a class="btn btn-sm btn-outline-secondary" href="#/dashboard">← หน้าหลัก</a></div></div>' +
+      '<div class="glass-card card"><div class="card-body p-3 table-responsive">' +
+      '<table class="table table-sm table-striped table-dark mb-0 align-middle"><thead><tr>' +
+      '<th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>ตอน 1/6</th><th>ตอน 2/4</th><th>รวม</th><th>เทียบได้</th><th>ผู้ให้คะแนน</th>' +
+      '</tr></thead><tbody>' + (trs || '<tr><td colspan="7" class="text-center text-white-50 py-4">— ไม่มีข้อมูล —</td></tr>') +
+      '</tbody></table></div></div>' +
+      '<p class="small text-white-50 mt-2">เทียบช่วง: 1–2→2, 3–4→4, 5–6→6, 7–8→8, 9–10→10 · ตอน 2 ของครู = ค่าเฉลี่ยผู้ประเมิน 2 คน</p>';
+    document.getElementById('c2oYear').addEventListener('change', function () {
+      c2OverviewState.year = parseInt(this.value, 10) || 0; renderComp2Overview();
+    });
+    document.getElementById('c2oPrint').addEventListener('click', function () { window.print(); });
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
+function c2ResultCard_(c2) {
+  if (!c2) return '';
+  const s = c2.summary || {};
+  if (!(s.count1 + s.count2)) return '';
+  const rows = (c2.rows || []).map(function (x) {
+    return '<tr><td>' + esc(x.part_label) + '</td><td><strong>' + esc(x.score) + '</strong></td>' +
+      '<td>' + esc(x.evaluator_name) + '</td>' +
+      '<td>' + (x.note ? esc(x.note) : '—') + '</td></tr>';
+  }).join('');
+  return '<div class="glass-card card mb-3"><div class="card-header bg-warning text-dark">' +
+    '<strong>องค์ประกอบที่ 2: มีส่วนร่วมพัฒนาการศึกษา (10)</strong></div><div class="card-body p-3">' +
+    '<div class="table-responsive"><table class="table table-sm table-striped table-dark mb-2 align-middle">' +
+    '<thead><tr><th>ตอน</th><th>คะแนน</th><th>ผู้ประเมิน</th><th>หมายเหตุ</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<p class="mb-0">ตอนที่ 2 เฉลี่ย: <strong>' + (s.part2 !== null ? s.part2 : '—') + '</strong> · รวม: <strong>' +
+    (s.total !== null ? s.total : '—') + '</strong> → เทียบได้ <strong>' + (s.final !== null ? s.final : '—') +
+    '</strong> <small class="text-white-50">(1–2→2, 3–4→4, 5–6→6, 7–8→8, 9–10→10)</small></p>' +
+    '</div></div>';
 }
 
 /* ---------- router ---------- */
@@ -1558,6 +2071,27 @@ async function route() {
         return;
       }
       return await renderAssignment();
+    }
+    if (page === 'comp2-assign' || page === 'comp2-overview') {
+      if (['admin', 'staff'].indexOf(user.role) === -1) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะ admin/เจ้าหน้าที่ที่จัดการองค์ประกอบที่ 2 ได้</div>');
+        return;
+      }
+      return await (page === 'comp2-assign' ? renderComp2Assign() : renderComp2Overview());
+    }
+    if (page === 'comp2') {
+      if (['teacher', 'deputy', 'director', 'admin'].indexOf(user.role) === -1) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะครู/รองผอ./ผอ. (หรือ admin) ที่ให้คะแนนองค์ประกอบที่ 2 ได้</div>');
+        return;
+      }
+      return await renderComp2Desk();
+    }
+    if (page === 'comp2-results') {
+      if (['teacher', 'deputy'].indexOf(user.role) === -1) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะครู/รองผู้อำนวยการที่ดูผลได้</div>');
+        return;
+      }
+      return await renderResults();
     }
     if (page === 'committee') {
       if (user.role !== 'committee') {

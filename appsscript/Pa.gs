@@ -242,12 +242,15 @@ function apiPaTracking_(b) {
 /** นำเข้าข้อมูลจริงแบบเติมเพิ่ม เฉพาะ admin (ใช้แทน secret แบบเดียวของ Phase 1) */
 function apiAdminUpsert_(b) {
   var allowed = {};
+  allowed.users = CFG.USER_HEADERS;
   allowed.fiscal_years = CFG.FISCAL_HEADERS;
   allowed.pa_submissions = CFG.SUBMISSION_HEADERS;
   allowed.eval_criteria = CFG.CRITERIA_HEADERS;
   allowed.evaluations = CFG.EVAL_HEADERS;
   allowed.eval_scores = CFG.EVAL_SCORE_HEADERS;
   allowed.eval_assignments = CFG.ASSIGN_HEADERS;
+  allowed.comp2_scores = CFG.COMP2_SCORE_HEADERS;
+  allowed.comp2_assignments = CFG.COMP2_ASSIGN_HEADERS;
   var name = clean_(b.table);
   var headers = allowed[name];
   if (!headers) throw new ApiError_('ตารางที่อนุญาตนำเข้าไม่ถูกต้อง', 403);

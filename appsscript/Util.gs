@@ -76,7 +76,13 @@ function table_(name, headers) {
 }
 
 function appendRec_(name, headers, rec) {
-  sheet_(name, headers).appendRow(headers.map(function (h) { return cell_(rec[h]); }));
+  var sh = sheet_(name, headers);
+  // username อาจมี 0 นำหน้า — บังคับเป็นข้อความก่อนเขียนเสมอ
+  var ui = headers.indexOf('username');
+  if (ui !== -1 && rec.username !== undefined) {
+    sh.getRange(sh.getLastRow() + 1, ui + 1).setNumberFormat('@');
+  }
+  sh.appendRow(headers.map(function (h) { return cell_(rec[h]); }));
 }
 
 function updateRec_(name, headers, key, keyVal, patch) {
@@ -85,6 +91,10 @@ function updateRec_(name, headers, key, keyVal, patch) {
   var ki = headers.indexOf(key);
   for (var i = 1; i < vals.length; i++) {
     if (String(vals[i][ki]) === String(keyVal)) {
+      var ui = headers.indexOf('username');
+      if (ui !== -1 && Object.prototype.hasOwnProperty.call(patch, 'username')) {
+        sh.getRange(i + 1, ui + 1).setNumberFormat('@');
+      }
       headers.forEach(function (h, j) {
         if (Object.prototype.hasOwnProperty.call(patch, h) && patch[h] !== undefined) {
           vals[i][j] = cell_(patch[h]);

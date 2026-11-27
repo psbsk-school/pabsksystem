@@ -80,7 +80,9 @@ function adminCounts_() {
     eval_criteria: CFG.CRITERIA_HEADERS,
     evaluations: CFG.EVAL_HEADERS,
     eval_scores: CFG.EVAL_SCORE_HEADERS,
-    eval_assignments: CFG.ASSIGN_HEADERS
+    eval_assignments: CFG.ASSIGN_HEADERS,
+    comp2_scores: CFG.COMP2_SCORE_HEADERS,
+    comp2_assignments: CFG.COMP2_ASSIGN_HEADERS
   };
   var out = {};
   Object.keys(map).forEach(function (k) { out[k] = table_(k, map[k]).length; });
@@ -570,6 +572,7 @@ function apiResultsGet_(b, me) {
     year: publicFiscal_(fresh),
     years: years,
     has_submission: !!sub,
-    rounds: rounds
+    rounds: rounds,
+    comp2: c2MyResultData_(me.id, parseInt(fy.id, 10))
   });
 }

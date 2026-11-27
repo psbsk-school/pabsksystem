@@ -8,7 +8,7 @@ var CFG = {
   DRIVE_FOLDER_ID: '1brllvZdBXq_5O2ELHm7_hpIf_ztuXRlf',
   PASSWORD_SALT: 'bskpa::school::2026',
   SESSION_HOURS: 8,
-  IMPORT_SECRET: 'bskpa-migrate-2026',
+  IMPORT_SECRET: '', // ปิดไว้หลังย้ายข้อมูลจริง — เปิดชั่วคราวเฉพาะตอนย้ายใหม่
 
   USER_HEADERS: [
     'id', 'username', 'password', 'prefix', 'first_name', 'last_name',

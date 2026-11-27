@@ -86,6 +86,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\migrate-to-sheets.ps1
 
 `migrate-to-sheets.ps1` ส่งเป็น UTF-8 bytes (PS 5.1 ถ้าส่ง string จะแปลงเป็น ASCII ทำให้ภาษาไทยกลายเป็น `?`)
 
+> **ตอนนี้ปิด `adminImport` แล้ว** (ค่า `IMPORT_SECRET` ใน `Config.gs` เป็นค่าว่าง) เพื่อป้องกันคนอื่นล้างข้อมูลใน Sheet
+> ถ้าต้องย้ายใหม่จริง ๆ: ตั้งค่า secret ชั่วคราวใน `Config.gs` → รัน `scripts\deploy.ps1` → ย้ายข้อมูล → ตั้งค่าเป็น `''` และ deploy อีกครั้ง
+
 ## การเชื่อมต่อ
 
 - Spreadsheet ID: `1RWwH1HCpLb_b_nV3uRCK2EvtRPHwuFYAIF0d668lvHg`

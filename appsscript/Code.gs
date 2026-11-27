@@ -22,7 +22,7 @@ function handleAction_(action, b) {
   try {
     switch (action) {
       case 'health':
-        return ok_({ service: 'bskpa-api', version: '2026-11-28.1', at: new Date().toISOString() });
+        return ok_({ service: 'bskpa-api', version: '2026-11-28.2', at: new Date().toISOString() });
 
       case 'files':
         return ok_({ files: listDriveFiles_() });

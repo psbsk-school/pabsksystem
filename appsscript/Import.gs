@@ -29,7 +29,9 @@ function apiFiscalList_() {
 }
 
 function apiAdminImport_(b) {
-  if (clean_(b.secret) !== CFG.IMPORT_SECRET) throw new ApiError_('secret ไม่ถูกต้อง', 403);
+  if (!CFG.IMPORT_SECRET || clean_(b.secret) !== CFG.IMPORT_SECRET) {
+    throw new ApiError_('ปิดการนำเข้าข้อมูลแล้ว', 403);
+  }
 
   if (b.replace) {
     clearData_('users', CFG.USER_HEADERS);

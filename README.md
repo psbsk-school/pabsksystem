@@ -79,13 +79,12 @@ npm run gas:push
 ## 4) ทุกครั้งที่แก้โค้ด
 
 ```powershell
-# backend (Apps Script)
-npm run gas:push
+# push ทั้งสองทางในคำสั่งเดียว
+powershell -ExecutionPolicy Bypass -File .\push.ps1 -Message "update"
 
-# frontend (GitHub Pages)
-git add .
-git commit -m "update frontend"
-git push
+# หรือแยกคำสั่ง
+npm run gas:push                 # backend -> Apps Script
+git add .; git commit -m "update"; git push   # frontend -> GitHub Pages
 ```
 
 คำสั่งอื่น ๆ: `npm run gas:status`, `npm run gas:pull`, `npm run gas:open`, `npm run gas:deploy`, `npm run pages:serve` (ทดสอบเว็บที่เครื่องก่อน push)

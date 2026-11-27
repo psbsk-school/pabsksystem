@@ -404,7 +404,8 @@ function apiComp2Data_() {
           if (opt.mode === 'grade' && part !== 'part2') return;
           if (opt.mode === 'dept' && part !== 'part1') return;
           var chk = c2Eligible_(evRow, eeRow, part);
-          if (chk.ok) candidates[key][part].push({
+          // c2Eligible_ / c2Can_ return [ok, reason] — ต้องอ่าน chk[0], ไม่ใช่ chk.ok
+          if (chk[0]) candidates[key][part].push({
             value: opt.value, evaluator_id: opt.evaluator_id, mode: opt.mode,
             label: opt.label, reason: chk[1]
           });

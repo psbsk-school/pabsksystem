@@ -1,5 +1,5 @@
 // ใส่ Web App URL จาก Apps Script Editor > Deploy > New deployment > Web app
-const API_URL = 'PASTE_YOUR_WEB_APP_URL_HERE';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyNzCIm1waMzGu1p1XsYjz6dcqTqB2QiiP2EkwTOZQRUHLVowhNG-aQCjGhO0BTPQNq/exec';
 
 const $ = (id) => document.getElementById(id);
 

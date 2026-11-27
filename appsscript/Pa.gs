@@ -12,13 +12,20 @@ function activeFiscal_() {
   return null;
 }
 
+function dateText_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Bangkok', 'yyyy-MM-dd');
+  var s = clean_(v);
+  var m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : s;
+}
+
 function publicFiscal_(r) {
   if (!r) return null;
   return {
     id: parseInt(r.id, 10) || 0,
     year_name: clean_(r.year_name),
-    start_date: clean_(r.start_date),
-    end_date: clean_(r.end_date),
+    start_date: dateText_(r.start_date),
+    end_date: dateText_(r.end_date),
     is_active: Number(r.is_active) === 1,
     round1_open: Number(r.round1_open) === 1,
     round2_open: Number(r.round2_open) === 1,

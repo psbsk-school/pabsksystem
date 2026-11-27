@@ -49,6 +49,23 @@ function saveSignature_(sig, oldPath) {
   return 'https://drive.google.com/uc?export=view&id=' + file.getId();
 }
 
+/**
+ * Drive ไม่อนุญาตให้ฝังภาพข้ามโดเมน (cross-site) โดยตรง
+ * จึงส่งเป็น base64 ผ่าน Web App ให้ frontend แปลงเป็น data URL
+ */
+function apiSignature_(b) {
+  var raw = clean_(b.id || b.path);
+  var m = /[?&]id=([^&]+)/.exec(raw);
+  var id = m ? decodeURIComponent(m[1]) : raw;
+  if (!id) throw new ApiError_('ไม่ระบุลายเซ็น');
+  var file = DriveApp.getFileById(id);
+  var blob = file.getBlob();
+  return ok_({
+    mime: blob.getContentType(),
+    data: Utilities.base64Encode(blob.getBytes())
+  });
+}
+
 function deleteSignature_(path) {
   var m = /[?&]id=([^&]+)/.exec(clean_(path));
   if (!m) return;

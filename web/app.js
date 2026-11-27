@@ -62,6 +62,23 @@ function msg(text, type) {
   }
 }
 
+function sigId(path) {
+  const m = /[?&]id=([^&]+)/.exec(String(path || ''));
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+async function hydrateSignatures(root) {
+  const imgs = root.querySelectorAll('img[data-sig]');
+  for (const el of imgs) {
+    try {
+      const r = await api('signature', { id: el.dataset.sig });
+      el.src = 'data:' + r.mime + ';base64,' + r.data;
+    } catch (e) {
+      el.alt = 'โหลดลายเซ็นไม่ได้';
+    }
+  }
+}
+
 function clearSession() {
   token = ''; user = null;
   localStorage.removeItem(LS_TOKEN);
@@ -424,12 +441,13 @@ async function renderCommittees() {
           '<td>' + esc(u.name) + '</td>' +
           '<td><code>' + esc(u.username) + '</code></td>' +
           '<td>' + esc(u.committee_position || '—') + '</td>' +
-          '<td>' + (u.signature_path ? '<img class="sig-thumb" src="' + esc(u.signature_path) + '" alt="ลายเซ็น">' : '—') + '</td>' +
+          '<td>' + (u.signature_path ? '<img class="sig-thumb" data-sig="' + esc(sigId(u.signature_path)) + '" alt="ลายเซ็น">' : '—') + '</td>' +
           '<td><span class="badge ' + (u.status === 'active' ? 'text-bg-success' : 'text-bg-secondary') + '">' + esc(u.status) + '</span></td>' +
           '<td><a class="btn btn-sm btn-outline-info" href="#/committees/' + u.id + '/edit">แก้ไข</a> ' +
             '<button class="btn btn-sm btn-outline-danger del" data-id="' + u.id + '">ลบ</button></td>' +
         '</tr>';
       }).join('') || '<tr><td colspan="7">ไม่พบข้อมูล</td></tr>';
+      hydrateSignatures(tbody);
       tbody.querySelectorAll('.del').forEach(function (b) {
         b.addEventListener('click', async function () {
           if (!confirm('ลบกรรมการนี้? คะแนนที่เคยให้จะไม่ระบุตัวตน')) return;
@@ -480,8 +498,10 @@ async function renderCommitteeForm(id) {
       f.elements['committee_position'].value = u.committee_position || '';
       f.elements['status'].value = u.status || 'active';
       document.getElementById('sigPreview').innerHTML = u.signature_path
-        ? '<div class="small text-white-50 mb-1">ลายเซ็นปัจจุบัน (อัปโหลดใหม่เพื่อแทนที่)</div><img class="sig-thumb" src="' + esc(u.signature_path) + '">'
+        ? '<div class="small text-white-50 mb-1">ลายเซ็นปัจจุบัน (อัปโหลดใหม่เพื่อแทนที่)</div>' +
+          '<img class="sig-thumb" data-sig="' + esc(sigId(u.signature_path)) + '">'
         : '';
+      hydrateSignatures(document.getElementById('sigPreview'));
     } catch (err) { msg(err.message, 'danger'); }
   }
 

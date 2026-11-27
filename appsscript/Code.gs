@@ -58,6 +58,9 @@ function handleAction_(action, b) {
         return apiCommitteeSave_(b, requireAuth_(b, ['admin']));
       case 'committeeDelete':
         return apiCommitteeDelete_(b, requireAuth_(b, ['admin']));
+      case 'signature':
+        requireAuth_(b);
+        return apiSignature_(b);
 
       /* ---- settings / fiscal ---- */
       case 'settingsList':

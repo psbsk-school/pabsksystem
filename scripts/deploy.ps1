@@ -6,17 +6,19 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
-$cfg = Get-Content (Join-Path $env:USERPROFILE '.clasprc.json') -Raw | ConvertFrom-Json
-$tok = $cfg.tokens.default.access_token
 $sid = (Get-Content '.clasp.json' -Raw | ConvertFrom-Json).scriptId
 $deployment = 'AKfycbwAY2s0jvLP6sIQFEohu09ZuZaU5fn7u9cTxpkAVxgWDtXNPlQI73vSZpo_9Tl56JzF'
-$h = @{ Authorization = "Bearer $tok"; 'Content-Type' = 'application/json' }
 
 if (-not $SkipPush) {
   Write-Output '--- clasp push ---'
   clasp push --force 2>&1 | Write-Output
   if ($LASTEXITCODE -ne 0) { throw 'clasp push failed' }
 }
+
+# clasp อาจรีเฟรช token ระหว่าง push → อ่านใหม่เสมอ
+$cfg = Get-Content (Join-Path $env:USERPROFILE '.clasprc.json') -Raw | ConvertFrom-Json
+$tok = $cfg.tokens.default.access_token
+$h = @{ Authorization = "Bearer $tok"; 'Content-Type' = 'application/json' }
 
 Write-Output '--- create version ---'
 $v = Invoke-RestMethod -Method Post -Uri "https://script.googleapis.com/v1/projects/$sid/versions" `

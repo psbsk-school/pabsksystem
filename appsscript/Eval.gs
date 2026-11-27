@@ -318,27 +318,32 @@ function apiCommitteeTasks_(b, me) {
   var assigns = table_('eval_assignments', CFG.ASSIGN_HEADERS).filter(function (a) {
     return parseInt(a.committee_id, 10) === cid;
   });
-  var evs = table_('evaluations', CFG.EVAL_HEADERS).filter(function (e) {
-    return parseInt(e.committee_id, 10) === cid;
+  var userMap = {}, fyMap = {}, subMap = {}, evMap = {};
+  table_('users', CFG.USER_HEADERS).forEach(function (u) {
+    userMap[parseInt(u.id, 10) || 0] = u;
   });
-  var subs = table_('pa_submissions', CFG.SUBMISSION_HEADERS);
+  table_('fiscal_years', CFG.FISCAL_HEADERS).forEach(function (fy) {
+    fyMap[parseInt(fy.id, 10) || 0] = fy;
+  });
+  table_('pa_submissions', CFG.SUBMISSION_HEADERS).forEach(function (s) {
+    subMap[(parseInt(s.user_id, 10) || 0) + '|' + (parseInt(s.fiscal_year_id, 10) || 0)] = s;
+  });
+  table_('evaluations', CFG.EVAL_HEADERS).forEach(function (e) {
+    evMap[(parseInt(e.pa_submission_id, 10) || 0) + '|' +
+      (parseInt(e.committee_id, 10) || 0) + '|' + (parseInt(e.round, 10) || 0)] = e;
+  });
 
   var rows = [];
   assigns.forEach(function (a) {
     var uid = parseInt(a.user_id, 10) || 0;
     var yid = parseInt(a.fiscal_year_id, 10) || 0;
-    var u = getRec_('users', CFG.USER_HEADERS, 'id', uid);
-    var fy = getRec_('fiscal_years', CFG.FISCAL_HEADERS, 'id', yid);
+    var u = userMap[uid];
+    var fy = fyMap[yid];
     if (!u || !fy) return;
-    var sub = null;
-    for (var i = 0; i < subs.length; i++) {
-      if (parseInt(subs[i].user_id, 10) === uid && parseInt(subs[i].fiscal_year_id, 10) === yid) {
-        sub = subs[i]; break;
-      }
-    }
+    var sub = subMap[uid + '|' + yid] || null;
     var sid = sub ? parseInt(sub.id, 10) : 0;
-    var ev1 = sid ? findEvaluation_(sid, cid, 1) : null;
-    var ev2 = sid ? findEvaluation_(sid, cid, 2) : null;
+    var ev1 = sid ? (evMap[sid + '|' + cid + '|1'] || null) : null;
+    var ev2 = sid ? (evMap[sid + '|' + cid + '|2'] || null) : null;
     var pub = publicUser_(u);
     rows.push({
       seq: parseInt(a.seq, 10) || 0,

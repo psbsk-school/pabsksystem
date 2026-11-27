@@ -1050,7 +1050,7 @@ async function renderAssignment() {
       '</div></div>';
     } else {
       const csel = committees.filter(function (c) { return c.id === assignState.committeeId; })[0];
-      let p2Body = '<p class="text-white-50 mb-0">เลือกกรรมการทางด้านซ้ายก่อน แล้วติ๊กครูที่ต้องการแล้วกด “ให้ที่เลือกไว้” (แทนที่ slot เดิม)</p>';
+      let p2Body = '<p class="text-white-50 mb-0">เลือกกรรมการทางด้านซ้ายก่อน แล้วติ๊กครูที่ต้องการแล้วกด “ให้ที่เลือกไว้” (แทนที่ slot เดิม) — ไม่ได้ติ๊กไว้ล่วงหน้า ใช้ปุ่ม “เลือกทั้งหมด” ถ้าต้องการ</p>';
       if (csel) {
         const rows = personnel.map(function (p) {
           const slots = p.slots || {};
@@ -1068,7 +1068,7 @@ async function renderAssignment() {
           return '<tr data-uid="' + p.id + '" data-subject="' + esc(p.subject_group || '') +
             '" data-ptype="' + esc(p.personnel_type || '') + '" data-standing="' + esc(p.academic_standing || '') +
             '" data-grades="' + esc(JSON.stringify(p.grade_level || [])) + '">' +
-            '<td><input class="form-check-input rowcheck" type="checkbox"' + (same ? ' disabled' : ' checked') + '></td>' +
+            '<td><input class="form-check-input rowcheck" type="checkbox"' + (same ? ' disabled' : '') + '></td>' +
             '<td>' + esc(p.name) + (same ? ' <span class="badge text-bg-danger">ชื่อเดียวกับกรรมการ</span>' : '') + '</td>' +
             '<td>' + esc(p.personnel_type || '—') + '</td>' +
             '<td>' + esc(p.academic_standing || '—') + '</td>' +

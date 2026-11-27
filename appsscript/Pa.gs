@@ -244,6 +244,10 @@ function apiAdminUpsert_(b) {
   var allowed = {};
   allowed.fiscal_years = CFG.FISCAL_HEADERS;
   allowed.pa_submissions = CFG.SUBMISSION_HEADERS;
+  allowed.eval_criteria = CFG.CRITERIA_HEADERS;
+  allowed.evaluations = CFG.EVAL_HEADERS;
+  allowed.eval_scores = CFG.EVAL_SCORE_HEADERS;
+  allowed.eval_assignments = CFG.ASSIGN_HEADERS;
   var name = clean_(b.table);
   var headers = allowed[name];
   if (!headers) throw new ApiError_('ตารางที่อนุญาตนำเข้าไม่ถูกต้อง', 403);

@@ -22,7 +22,7 @@ function handleAction_(action, b) {
   try {
     switch (action) {
       case 'health':
-        return ok_({ service: 'bskpa-api', version: '2026-11-28.5-phase2a', at: new Date().toISOString() });
+        return ok_({ service: 'bskpa-api', version: '2026-11-28.6-phase2b', at: new Date().toISOString() });
 
       case 'files':
         return ok_({ files: listDriveFiles_() });
@@ -93,6 +93,36 @@ function handleAction_(action, b) {
       case 'paTracking':
         requireAuth_(b, ['admin', 'staff']);
         return apiPaTracking_(b);
+
+      /* ---- Phase 2B: แต่งตั้ง + ประเมิน + ดูผล ---- */
+      case 'assignmentData':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiAssignmentData_();
+      case 'assignmentSaveSlots':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiAssignmentSaveSlots_(b);
+      case 'assignmentClear':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiAssignmentClear_(b);
+      case 'assignmentSaveOne':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiAssignmentSaveOne_(b);
+      case 'assignmentSaveBulk':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiAssignmentSaveBulk_(b);
+      case 'committeeTasks':
+        return apiCommitteeTasks_(b, requireAuth_(b, ['committee']));
+      case 'evalGet':
+        return apiEvalGet_(b, requireAuth_(b, ['committee']));
+      case 'evalSave':
+        return apiEvalSave_(b, requireAuth_(b, ['committee']));
+      case 'resultsGet':
+        return apiResultsGet_(b, requireAuth_(b, ['teacher', 'deputy']));
+
+      /* ---- admin diagnostics ---- */
+      case 'adminCounts':
+        requireAuth_(b, ['admin']);
+        return ok_({ counts: adminCounts_() });
 
       /* ---- one-time migration / admin append import ---- */
       case 'adminImport':

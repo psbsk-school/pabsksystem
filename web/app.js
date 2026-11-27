@@ -116,6 +116,7 @@ function navbar() {
   const isAdmin = user && user.role === 'admin';
   const canTrack = user && ['admin', 'staff'].indexOf(user.role) !== -1;
   const canSubmit = user && ['teacher', 'deputy'].indexOf(user.role) !== -1;
+  const isCommittee = user && user.role === 'committee';
   return '' +
     '<nav class="navbar navbar-expand-lg navbar-dark ' + accent(user.role) + '">' +
       '<div class="container-fluid">' +
@@ -128,8 +129,11 @@ function navbar() {
             (canManage ? '<li class="nav-item"><a class="nav-link" href="#/personnel">บุคลากร</a></li>' +
               '<li class="nav-item"><a class="nav-link" href="#/committees">กรรมการ</a></li>' : '') +
             (isAdmin ? '<li class="nav-item"><a class="nav-link" href="#/fiscal">ปีงบ</a></li>' : '') +
-            (canTrack ? '<li class="nav-item"><a class="nav-link" href="#/pa-tracking">ติดตาม PA</a></li>' : '') +
-            (canSubmit ? '<li class="nav-item"><a class="nav-link" href="#/pa">ส่ง PA</a></li>' : '') +
+            (canTrack ? '<li class="nav-item"><a class="nav-link" href="#/pa-tracking">ติดตาม PA</a></li>' +
+              '<li class="nav-item"><a class="nav-link" href="#/assign">แต่งตั้ง</a></li>' : '') +
+            (canSubmit ? '<li class="nav-item"><a class="nav-link" href="#/pa">ส่ง PA</a></li>' +
+              '<li class="nav-item"><a class="nav-link" href="#/results">ผลประเมิน</a></li>' : '') +
+            (isCommittee ? '<li class="nav-item"><a class="nav-link" href="#/committee">งานประเมิน</a></li>' : '') +
           '</ul>' +
           '<div class="d-flex align-items-center gap-2">' +
             '<span class="navbar-text small text-white-50">' + esc(user.name) + ' · ' + esc(ROLE_TH[user.role] || user.role) + '</span>' +
@@ -221,6 +225,7 @@ async function renderDashboard() {
   const canManage = ['admin', 'staff', 'director', 'deputy'].indexOf(user.role) !== -1;
   const canTrack = ['admin', 'staff'].indexOf(user.role) !== -1;
   const canSubmit = ['teacher', 'deputy'].indexOf(user.role) !== -1;
+  const isCommittee = user.role === 'committee';
   try {
     const s = await api('settingsList');
     const st = s.settings || {};
@@ -260,16 +265,33 @@ async function renderDashboard() {
               '<span class="badge ' + (sub.report_2_link ? 'text-bg-success' : 'text-bg-secondary') + '">รายงานรอบ 2</span>' +
             '</div>'
           : '<div class="alert alert-warning py-2">ยังไม่มีปีงบ active — ติดต่อ admin ก่อนส่ง PA</div>') +
-        '<a class="btn btn-sm btn-success" href="#/pa">เปิดหน้าส่ง PA</a>' +
+        '<a class="btn btn-sm btn-success" href="#/pa">เปิดหน้าส่ง PA</a> ' +
+        '<a class="btn btn-sm btn-outline-success" href="#/results">📊 ดูผลการประเมิน</a>' +
+      '</div></div>';
+    }
+
+    let committeeCard = '';
+    if (isCommittee) {
+      const t = await api('committeeTasks');
+      const rows = t.rows || [];
+      const ready = rows.filter(function (r) { return !!r.submission_id; }).length;
+      const openR1 = rows.filter(function (r) { return r.submission_id && r.round1_open; }).length;
+      const openR2 = rows.filter(function (r) { return r.submission_id && r.round2_open; }).length;
+      committeeCard = '<div class="glass-card card mb-4"><div class="card-body">' +
+        '<h5 class="card-title">⚖️ งานประเมินของฉัน</h5>' +
+        '<div class="small text-white-50 mb-2">ได้รับมอบหมาย ' + rows.length + ' คน · มี PA แล้ว ' + ready +
+          ' คน · รอบ 1 เปิด ' + openR1 + ' · รอบ 2 เปิด ' + openR2 + '</div>' +
+        '<a class="btn btn-sm btn-info" href="#/committee">เปิดรายการประเมิน</a>' +
       '</div></div>';
     }
 
     let shortcuts = '<div class="d-flex flex-wrap gap-2 mb-4">';
     if (user.role === 'admin') shortcuts += '<a class="btn btn-sm btn-outline-primary" href="#/fiscal">📅 จัดการปีงบ</a>';
-    if (canTrack) shortcuts += '<a class="btn btn-sm btn-outline-info" href="#/pa-tracking">📊 ติดตามการส่ง PA</a>';
-    if (!canManage && !canSubmit) {
-      shortcuts += '<span class="text-white-50 small align-self-center">สวัสดี ' + esc(user.name) +
-        ' — โมดูลประเมินจะเปิดให้ใช้งานในเฟสถัดไปครับ</span>';
+    if (canTrack) shortcuts += '<a class="btn btn-sm btn-outline-info" href="#/pa-tracking">📊 ติดตามการส่ง PA</a>' +
+      '<a class="btn btn-sm btn-outline-warning" href="#/assign">⚖️ แต่งตั้งกรรมการ</a>';
+    if (isCommittee) shortcuts += '<a class="btn btn-sm btn-outline-info" href="#/committee">📝 ประเมิน PA</a>';
+    if (!canManage && !canSubmit && !isCommittee) {
+      shortcuts += '<span class="text-white-50 small align-self-center">สวัสดี ' + esc(user.name) + '</span>';
     }
     shortcuts += '</div>';
 
@@ -277,7 +299,7 @@ async function renderDashboard() {
       '<div class="glass-card card mb-4"><div class="card-body">' +
         '<h5 class="card-title">' + esc(st.school_name || 'bskpa-system') + '</h5>' +
         '<div class="text-white-50 small">' + esc(st.affiliation || '') + '</div>' +
-      '</div></div>' + paCard + shortcuts + counts;
+      '</div></div>' + paCard + committeeCard + shortcuts + counts;
   } catch (err) {
     box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
   }
@@ -936,6 +958,557 @@ async function renderPaTracking() {
   }
 }
 
+/* ---------- Phase 2B: แต่งตั้ง / ประเมิน / ดูผล ---------- */
+const ASSIGN_ROLE_LABEL = { 1: 'ประธานกรรมการ', 2: 'กรรมการ', 3: 'กรรมการ' };
+let assignState = { year: 0, tab: 'p1', userId: 0, committeeId: 0, filter: { subject: '', grade: '', ptype: '', standing: '' } };
+let resultState = { year: 0 };
+
+function personKey_(p) {
+  return String(p.first_name || '') + '|' + String(p.last_name || '');
+}
+
+function evalBadge_(ev) {
+  if (!ev || ev.status !== 'evaluated' || ev.score === null) {
+    return '<span class="badge text-bg-secondary">รอการประเมิน</span> <span class="small text-white-50">0.00 / 100</span>';
+  }
+  const ok = ev.workload_pass === 1 && ev.score >= 70;
+  return '<span class="badge ' + (ok ? 'text-bg-success' : 'text-bg-danger') + '">' +
+    (ok ? 'ผ่าน' : 'ไม่ผ่าน') + '</span> <strong>' + Number(ev.score).toFixed(2) + ' / 100</strong>';
+}
+
+function objOptions_(list, selected, labelFn, valueFn, skipFn) {
+  return list.map(function (x) {
+    if (skipFn && skipFn(x)) return '';
+    const v = valueFn(x);
+    return '<option value="' + esc(v) + '"' + (Number(v) === Number(selected) ? ' selected' : '') + '>' +
+      esc(labelFn(x)) + '</option>';
+  }).join('');
+}
+
+function filterOptions_(list, cur) {
+  let s = '<option value="">ทั้งหมด</option>';
+  list.forEach(function (v) {
+    s += '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(v) + '</option>';
+  });
+  return s + '<option value="__empty"' + (cur === '__empty' ? ' selected' : '') + '>— ไม่ระบุ —</option>';
+}
+
+async function renderAssignment() {
+  layout('แต่งตั้งกรรมการประเมิน', '<div id="assignBox">กำลังโหลด…</div>');
+  const box = document.getElementById('assignBox');
+  try {
+    const r = await api('assignmentData');
+    const years = r.years || [];
+    const personnel = r.personnel || [];
+    const committees = r.committees || [];
+    const cmap = r.committee_names || {};
+    const active = years.filter(function (y) { return y.is_active; })[0];
+    if (!assignState.year || !years.some(function (y) { return y.id === assignState.year; })) {
+      assignState.year = active ? active.id : (years[0] ? years[0].id : 0);
+    }
+    if (!personnel.some(function (p) { return p.id === assignState.userId; })) assignState.userId = 0;
+    if (!committees.some(function (c) { return c.id === assignState.committeeId; })) assignState.committeeId = 0;
+
+    const yearOpts = years.map(function (y) {
+      return '<option value="' + y.id + '"' + (y.id === assignState.year ? ' selected' : '') + '>' +
+        esc(y.year_name) + (y.is_active ? ' (active)' : '') + '</option>';
+    }).join('') || '<option value="">— ไม่มีปีงบ —</option>';
+
+    let p1 = '';
+    let p2 = '';
+    if (assignState.tab === 'p1') {
+      const sel = personnel.filter(function (p) { return p.id === assignState.userId; })[0];
+      let slotsForm = '<p class="text-white-50 mb-0">เลือกครู/บุคลากรทางด้านซ้ายก่อน ระบบจะโชว์กรรมการ 3 คนที่แต่งตั้งไว้ (คนที่ 1 = ประธาน)</p>';
+      if (sel) {
+        const slots = sel.slots || {};
+        const controls = [1, 2, 3].map(function (seq) {
+          const options = '<option value="">-- เลือกกรรมการ --</option>' + objOptions_(
+            committees,
+            slots[seq] || 0,
+            function (c) { return c.name + ' [' + c.username + ']'; },
+            function (c) { return c.id; },
+            function (c) { return personKey_(c) === personKey_(sel); }
+          );
+          return '<div class="col-md-4"><label class="form-label small">คนที่ ' + seq + ' — ' +
+            ASSIGN_ROLE_LABEL[seq] + ' <span class="text-danger">*</span></label>' +
+            '<select class="form-select" name="c' + seq + '" required>' + options + '</select></div>';
+        }).join('');
+        slotsForm = '<form id="asSlotsF" class="row g-2">' + controls +
+          '<div class="col-12 d-flex flex-wrap gap-2 mt-2">' +
+            '<button class="btn btn-primary" type="submit">💾 บันทึกการแต่งตั้ง</button>' +
+          '</div></form>' +
+          '<form id="asClear" class="mt-2"><button class="btn btn-outline-danger" type="submit">🧹 ล้างการแต่งตั้งของคนนี้</button></form>';
+      }
+      p1 = '<div class="glass-card card mb-3"><div class="card-body p-3">' +
+        '<form class="row g-2 align-items-end mb-3" id="asUserPick">' +
+          '<div class="col-md-8"><label class="form-label small">ครู / บุคลากรผู้ถูกประเมิน</label>' +
+            '<select class="form-select" name="user_id" id="asUser" required>' +
+              '<option value="">-- เลือก --</option>' +
+              objOptions_(personnel, assignState.userId, function (p) { return p.name + ' (' + p.position + ')'; }, function (p) { return p.id; }) +
+            '</select></div>' +
+        '</form>' + slotsForm +
+      '</div></div>';
+    } else {
+      const csel = committees.filter(function (c) { return c.id === assignState.committeeId; })[0];
+      let p2Body = '<p class="text-white-50 mb-0">เลือกกรรมการทางด้านซ้ายก่อน แล้วติ๊กครูที่ต้องการแล้วกด “ให้ที่เลือกไว้” (แทนที่ slot เดิม)</p>';
+      if (csel) {
+        const rows = personnel.map(function (p) {
+          const slots = p.slots || {};
+          const mineSeq = [1, 2, 3].filter(function (s) { return Number(slots[s]) === csel.id; })[0] || 0;
+          const same = personKey_(p) === personKey_(csel);
+          const slotCells = [1, 2, 3].map(function (s) {
+            const cid = Number(slots[s]) || 0;
+            return '<td>' + (cid ? esc(cmap[cid] || ('#' + cid)) + (cid === csel.id ? ' ✅' : '') :
+              '<span class="text-white-50">—</span>') + '</td>';
+          }).join('');
+          const seqOpts = '<option value="">-- slot --</option>' + [1, 2, 3].map(function (s) {
+            return '<option value="' + s + '"' + (mineSeq === s ? ' selected' : '') + '>' +
+              s + ' (' + ASSIGN_ROLE_LABEL[s] + ')</option>';
+          }).join('');
+          return '<tr data-uid="' + p.id + '" data-subject="' + esc(p.subject_group || '') +
+            '" data-ptype="' + esc(p.personnel_type || '') + '" data-standing="' + esc(p.academic_standing || '') +
+            '" data-grades="' + esc(JSON.stringify(p.grade_level || [])) + '">' +
+            '<td><input class="form-check-input rowcheck" type="checkbox"' + (same ? ' disabled' : ' checked') + '></td>' +
+            '<td>' + esc(p.name) + (same ? ' <span class="badge text-bg-danger">ชื่อเดียวกับกรรมการ</span>' : '') + '</td>' +
+            '<td>' + esc(p.personnel_type || '—') + '</td>' +
+            '<td>' + esc(p.academic_standing || '—') + '</td>' +
+            '<td>' + esc(p.subject_group || '—') + '</td>' +
+            '<td>' + esc((p.grade_level || []).join(' | ') || '—') + '</td>' +
+            slotCells +
+            '<td><form class="as-one d-flex gap-1">' +
+              '<select name="seq" class="form-select form-select-sm" style="width:130px"' + (same ? ' disabled' : '') + '>' + seqOpts + '</select>' +
+              '<button class="btn btn-sm btn-primary" type="submit"' + (same ? ' disabled' : '') + '>บันทึก</button>' +
+            '</form></td></tr>';
+        }).join('') || '<tr><td colspan="10" class="text-center text-white-50 py-4">— ไม่มีบุคลากร —</td></tr>';
+
+        p2Body = '<div class="row g-2 align-items-end mb-2 p-2 rounded" style="background:rgba(255,255,255,.05)">' +
+          '<div class="col-md-2"><label class="form-label small">กลุ่มสาระ</label><select class="form-select form-select-sm" id="fSubject">' + filterOptions_(SUBJECTS, assignState.filter.subject) + '</select></div>' +
+          '<div class="col-md-2"><label class="form-label small">สายชั้น</label><select class="form-select form-select-sm" id="fGrade">' + filterOptions_(GRADES, assignState.filter.grade) + '</select></div>' +
+          '<div class="col-md-2"><label class="form-label small">ประเภท</label><select class="form-select form-select-sm" id="fPtype">' + filterOptions_(PERSONNEL_TYPES, assignState.filter.ptype) + '</select></div>' +
+          '<div class="col-md-2"><label class="form-label small">วิทยฐานะ</label><select class="form-select form-select-sm" id="fStanding">' + filterOptions_(STANDINGS, assignState.filter.standing) + '</select></div>' +
+          '<div class="col-md-2"><span class="small text-white-50 d-block" id="fCount"></span>' +
+            '<button type="button" class="btn btn-sm btn-outline-secondary" id="fClear">ล้างตัวกรอง</button></div>' +
+          '<div class="col-md-2"><form id="asBulkF" class="d-flex gap-1 align-items-end">' +
+            '<select name="seq" class="form-select form-select-sm" required><option value="">-- คนที่ --</option>' +
+              [1, 2, 3].map(function (s) { return '<option value="' + s + '">' + s + ' (' + ASSIGN_ROLE_LABEL[s] + ')</option>'; }).join('') +
+            '</select><button class="btn btn-warning btn-sm" type="submit">⚡ ให้ที่เลือก</button></form></div>' +
+          '<div class="col-12 d-flex gap-2"><button type="button" class="btn btn-sm btn-outline-secondary" id="selAll">เลือกทั้งหมด</button>' +
+            '<button type="button" class="btn btn-sm btn-outline-secondary" id="selNone">ยกเลิกทั้งหมด</button>' +
+            '<input type="checkbox" class="form-check-input" id="checkAll" checked title="เลือก/ยกเลิกทุกแถวที่แสดง"></div>' +
+        '</div>' +
+        '<div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0 align-middle" id="asTable">' +
+          '<thead><tr><th></th><th>ครู / บุคลากร</th><th>ประเภท</th><th>วิทยฐานะ</th><th>กลุ่มสาระ</th><th>สายชั้น</th>' +
+          '<th>slot 1</th><th>slot 2</th><th>slot 3</th><th>แต่งตั้งคนนี้เป็น</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        '<p class="small text-white-50 mt-2">✅ = กรรมการคนที่เลือกอยู่ใน slot นั้นแล้ว · บันทึกทับ slot จะแทนที่คนเดิม</p>';
+      }
+      p2 = '<div class="glass-card card mb-3"><div class="card-body p-3">' +
+        '<form class="row g-2 align-items-end mb-3"><div class="col-md-8">' +
+          '<label class="form-label small">กรรมการ</label><select class="form-select" id="asCommittee" required>' +
+            '<option value="">-- เลือก --</option>' +
+            objOptions_(committees, assignState.committeeId, function (c) { return c.name + ' [' + c.username + ']'; }, function (c) { return c.id; }) +
+          '</select></div></form>' + p2Body +
+      '</div></div>';
+    }
+
+    box.innerHTML = '<div class="glass-card card mb-3"><div class="card-body p-3 row g-2 align-items-end">' +
+      '<div class="col-md-4"><label class="form-label small">ปีงบประมาณ</label><select class="form-select" id="asYear">' + yearOpts + '</select></div>' +
+    '</div></div>' +
+    '<ul class="nav nav-tabs mb-3 no-print">' +
+      '<li class="nav-item"><button class="nav-link ' + (assignState.tab === 'p1' ? 'active' : '') + '" data-tab="p1" type="button">วิธีที่ 1: เลือกครู → เลือกกรรมการ</button></li>' +
+      '<li class="nav-item"><button class="nav-link ' + (assignState.tab === 'p2' ? 'active' : '') + '" data-tab="p2" type="button">วิธีที่ 2: เลือกกรรมการ → เลือกครู</button></li>' +
+    '</ul>' + p1 + p2;
+
+    document.getElementById('asYear').addEventListener('change', function () {
+      assignState.year = parseInt(this.value, 10) || 0; renderAssignment();
+    });
+    box.querySelectorAll('[data-tab]').forEach(function (b) {
+      b.addEventListener('click', function () { assignState.tab = b.dataset.tab; renderAssignment(); });
+    });
+
+    if (assignState.tab === 'p1') {
+      const userSel = document.getElementById('asUser');
+      if (userSel) userSel.addEventListener('change', function () {
+        assignState.userId = parseInt(this.value, 10) || 0; renderAssignment();
+      });
+      const slotsF = document.getElementById('asSlotsF');
+      if (slotsF) slotsF.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        try {
+          const out = await api('assignmentSaveSlots', {
+            fiscal_year_id: assignState.year,
+            user_id: assignState.userId,
+            c1: slotsF.elements.c1.value,
+            c2: slotsF.elements.c2.value,
+            c3: slotsF.elements.c3.value
+          });
+          await renderAssignment();
+          msg('บันทึกการแต่งตั้ง ' + out.saved + ' คนเรียบร้อย (คนที่ 1 = ประธาน)');
+        } catch (err) { msg(err.message, 'danger'); }
+      });
+      const clearF = document.getElementById('asClear');
+      if (clearF) clearF.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!confirm('ล้างกรรมการทั้ง 3 คนของคนนี้?')) return;
+        try {
+          const out = await api('assignmentClear', { fiscal_year_id: assignState.year, user_id: assignState.userId });
+          await renderAssignment();
+          msg('ล้างการแต่งตั้งเรียบร้อย (' + out.deleted + ' รายการ)');
+        } catch (err) { msg(err.message, 'danger'); }
+      });
+    } else {
+      const cSel = document.getElementById('asCommittee');
+      if (cSel) cSel.addEventListener('change', function () {
+        assignState.committeeId = parseInt(this.value, 10) || 0; renderAssignment();
+      });
+      let table = document.getElementById('asTable');
+      if (table) {
+        const match = function (val, sel) {
+          if (!sel) return true;
+          if (sel === '__empty') return !val;
+          return val === sel;
+        };
+        const apply = function () {
+          const f = assignState.filter;
+          let n = 0;
+          table.querySelectorAll('tbody tr[data-uid]').forEach(function (tr) {
+            let grades = [];
+            try { grades = JSON.parse(tr.dataset.grades || '[]'); } catch (e) { grades = []; }
+            const hit = match(tr.dataset.subject, f.subject) &&
+              (!f.grade || (f.grade === '__empty' ? grades.length === 0 : grades.indexOf(f.grade) !== -1)) &&
+              match(tr.dataset.ptype, f.ptype) && match(tr.dataset.standing, f.standing);
+            tr.style.display = hit ? '' : 'none';
+            if (hit) n++;
+          });
+          document.getElementById('fCount').textContent = 'แสดง ' + n + ' คน';
+          syncAll();
+        };
+        const visible = function () {
+          return Array.prototype.slice.call(table.querySelectorAll('tbody tr[data-uid]'))
+            .filter(function (tr) { return tr.style.display !== 'none'; });
+        };
+        const syncAll = function () {
+          const rows = visible();
+          const all = rows.length > 0 && rows.every(function (tr) {
+            const cb = tr.querySelector('.rowcheck');
+            return cb && cb.checked;
+          });
+          document.getElementById('checkAll').checked = all;
+        };
+        [['fSubject', 'subject'], ['fGrade', 'grade'], ['fPtype', 'ptype'], ['fStanding', 'standing']].forEach(function (pair) {
+          const el = document.getElementById(pair[0]);
+          if (el) el.addEventListener('change', function () { assignState.filter[pair[1]] = el.value; apply(); });
+        });
+        document.getElementById('fClear').addEventListener('click', function () {
+          assignState.filter = { subject: '', grade: '', ptype: '', standing: '' };
+          renderAssignment();
+        });
+        document.getElementById('checkAll').addEventListener('change', function () {
+          const checked = this.checked;
+          visible().forEach(function (tr) {
+            const cb = tr.querySelector('.rowcheck');
+            if (cb && !cb.disabled) cb.checked = checked;
+          });
+        });
+        document.getElementById('selAll').addEventListener('click', function () {
+          visible().forEach(function (tr) { const cb = tr.querySelector('.rowcheck'); if (cb && !cb.disabled) cb.checked = true; });
+          syncAll();
+        });
+        document.getElementById('selNone').addEventListener('click', function () {
+          visible().forEach(function (tr) { const cb = tr.querySelector('.rowcheck'); if (cb) cb.checked = false; });
+          syncAll();
+        });
+        table.querySelectorAll('tbody tr').forEach(function (tr) {
+          const cb = tr.querySelector('.rowcheck');
+          if (cb) cb.addEventListener('change', syncAll);
+        });
+        table.querySelectorAll('form.as-one').forEach(function (f) {
+          f.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const seq = parseInt(f.elements.seq.value, 10);
+            if (!seq) { msg('กรุณาเลือก slot ก่อน', 'danger'); return; }
+            try {
+              const out = await api('assignmentSaveOne', {
+                fiscal_year_id: assignState.year,
+                committee_id: assignState.committeeId,
+                user_id: f.closest('tr').dataset.uid,
+                seq: seq
+              });
+              await renderAssignment();
+              msg('แต่งตั้งเป็น' + ASSIGN_ROLE_LABEL[out.seq] + 'เรียบร้อย');
+            } catch (err) { msg(err.message, 'danger'); }
+          });
+        });
+        const bulkF = document.getElementById('asBulkF');
+        if (bulkF) bulkF.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          const seq = parseInt(bulkF.elements.seq.value, 10);
+          const ids = visible().filter(function (tr) {
+            const cb = tr.querySelector('.rowcheck');
+            return cb && !cb.disabled && cb.checked;
+          }).map(function (tr) { return tr.dataset.uid; });
+          if (!seq) { msg('กรุณาเลือก “ตั้งคนนี้เป็น คนที่…” ก่อน', 'danger'); return; }
+          if (!ids.length) { msg('ไม่มีรายชื่อที่ติ๊กเลือก', 'danger'); return; }
+          if (!confirm('ตั้งเป็น' + ASSIGN_ROLE_LABEL[seq] + ' ให้ ' + ids.length + ' คนที่เลือกไว้?')) return;
+          try {
+            const out = await api('assignmentSaveBulk', {
+              fiscal_year_id: assignState.year,
+              committee_id: assignState.committeeId,
+              seq: seq,
+              user_ids: ids
+            });
+            await renderAssignment();
+            msg('ตั้งแล้ว ' + out.saved + ' คน · ข้าม ' + out.skipped + ' · ชื่อซ้ำ ' + out.self_skipped);
+          } catch (err) { msg(err.message, 'danger'); }
+        });
+        apply();
+      }
+    }
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
+async function renderCommitteeTasks() {
+  layout('งานประเมินของฉัน', '<div id="taskBox">กำลังโหลด…</div>');
+  const box = document.getElementById('taskBox');
+  try {
+    const r = await api('committeeTasks');
+    const rows = r.rows || [];
+    const docLink = function (url, label) {
+      return url
+        ? '<a class="badge text-bg-primary text-decoration-none" href="' + esc(url) + '" target="_blank" rel="noopener">' + label + ' 🔗</a>'
+        : '<span class="badge text-bg-secondary">' + label + ' ✗</span>';
+    };
+    const trs = rows.map(function (t) {
+      const roundBtn = function (round) {
+        const open = round === 1 ? t.round1_open : t.round2_open;
+        return '<a class="btn btn-sm ' + (open ? 'btn-outline-primary' : 'btn-outline-secondary') + '" ' +
+          'href="#/eval/' + t.submission_id + '/' + round + '">รอบ ' + round + (open ? '' : ' 🔒') + '</a>';
+      };
+      return '<tr' + (t.is_active ? '' : ' class="opacity-75"') + '>' +
+        '<td>' + esc(t.name) + '</td>' +
+        '<td>' + esc(t.year_name) + (t.is_active ? ' <span class="badge text-bg-success">active</span>' : '') + '</td>' +
+        '<td>' + esc(t.position || '-') + '</td>' +
+        '<td><span class="badge ' + (t.seq === 1 ? 'text-bg-warning' : 'text-bg-info') + '">' +
+          (t.seq === 1 ? 'ประธาน' : 'กรรมการ') + '</span></td>' +
+        '<td class="text-nowrap">' + docLink(t.pa_agreement_link, 'PA') + ' ' +
+          docLink(t.report_1_link, 'R1') + ' ' + docLink(t.report_2_link, 'R2') + '</td>' +
+        '<td>' + (t.submission_id ? evalBadge_(t.ev1) : '<span class="text-white-50">—</span>') +
+          (t.round1_open ? '' : ' <span class="badge text-bg-secondary">ปิดรอบ</span>') + '</td>' +
+        '<td>' + (t.submission_id ? evalBadge_(t.ev2) : '<span class="text-white-50">—</span>') +
+          (t.round2_open ? '' : ' <span class="badge text-bg-secondary">ปิดรอบ</span>') + '</td>' +
+        '<td class="text-end text-nowrap">' + (t.submission_id ? roundBtn(1) + ' ' + roundBtn(2) :
+          '<span class="badge text-bg-secondary">รอส่ง PA</span>') + '</td></tr>';
+    }).join('');
+    box.innerHTML = '<p class="small text-white-50">เกณฑ์ผ่าน: ภาระงานเป็นไปตาม ก.ค.ศ. <u>และ</u> คะแนนรวม ≥ 70 (ตัดสินรายกรรมการ)</p>' +
+      '<div class="glass-card card"><div class="card-body p-3 table-responsive">' +
+        '<table class="table table-sm table-striped table-hover table-dark mb-0 align-middle"><thead><tr>' +
+          '<th>ผู้รับการประเมิน</th><th>ปีงบ</th><th>ตำแหน่ง</th><th>บทบาท</th><th>เอกสาร</th>' +
+          '<th>รอบ 1</th><th>รอบ 2</th><th class="text-end">ให้คะแนน</th>' +
+        '</tr></thead><tbody>' + (trs || '<tr><td colspan="8" class="text-center text-white-50 py-4">ยังไม่มีงานที่ได้รับมอบหมาย — ติดต่อ admin แต่งตั้งกรรมการก่อน</td></tr>') +
+        '</tbody></table></div></div>';
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
+async function renderEvalForm(subId, round) {
+  layout('ประเมินรอบที่ ' + round, '<div id="evalBox">กำลังโหลด…</div>');
+  const box = document.getElementById('evalBox');
+  try {
+    const r = await api('evalGet', { submission_id: subId, round: round });
+    const ev = r.evaluation || {};
+    const levels = r.levels || {};
+    const disabled = r.round_open ? '' : ' disabled';
+    const sections = r.evaluatee.track === 'executive'
+      ? { '1': 'ด้านที่ 1 ด้านการบริหารวิชาการและความเป็นผู้นำทางวิชาการ', '2': 'ด้านที่ 2 ด้านการบริหารจัดการสถานศึกษา',
+          '3': 'ด้านที่ 3 ด้านการบริหารการเปลี่ยนแปลงเชิงกลยุทธ์และนวัตกรรม', '4': 'ด้านที่ 4 ด้านการบริหารงานชุมชนและเครือข่าย',
+          '5': 'ด้านที่ 5 ด้านการพัฒนาตนเองและวิชาชีพ' }
+      : { '1': 'ด้านที่ 1 ด้านการจัดการเรียนรู้', '2': 'ด้านที่ 2 ด้านการส่งเสริมและสนับสนุนการจัดการเรียนรู้',
+          '3': 'ด้านที่ 3 ด้านการพัฒนาตนเองและวิชาชีพ' };
+
+    const critCards = function (part) {
+      let html = '';
+      let lastSec = '';
+      r.criteria.filter(function (c) { return c.part === part; }).forEach(function (c) {
+        const sec = String(c.code).split('.')[0];
+        if (part === 1 && sec !== lastSec) {
+          lastSec = sec;
+          html += '<h6 class="mt-3 text-info">' + esc(sections[sec] || '') + '</h6>';
+        }
+        const radios = [1, 2, 3, 4].map(function (lv) {
+          const id = 'lv' + c.id + '_' + lv;
+          return '<input type="radio" class="btn-check lv-radio" name="lv' + c.id + '" id="' + id + '" ' +
+            'data-cid="' + c.id + '" data-part="' + part + '" data-max="' + c.max_points + '" value="' + lv + '"' +
+            (Number(levels[String(c.id)]) === lv ? ' checked' : '') + (r.round_open ? ' required' : '') + '>' +
+            '<label class="btn btn-outline-' + (part === 1 ? 'primary' : 'success') + ' btn-sm" for="' + id + '">' + lv + '</label>';
+        }).join('');
+        html += '<div class="border rounded p-2 mb-2"><div class="fw-bold">' + esc(c.code + ' ' + c.title) +
+          (part === 2 ? ' <span class="badge text-bg-secondary">เต็ม ' + c.max_points + '</span>' : '') + '</div>' +
+          '<div class="btn-group mt-1" role="group">' + radios + '</div></div>';
+      });
+      return html;
+    };
+
+    box.innerHTML = '<div class="glass-card card mb-3"><div class="card-body">' +
+      '<h5 class="card-title mb-1">รอบที่ ' + r.round + ' — ' + esc(r.evaluatee.name) + '</h5>' +
+      '<div class="small text-white-50 mb-2">ปีงบ ' + esc(r.year_name) + ' · ' + esc(r.track_label) +
+        ' · ' + esc(r.evaluatee.position || '-') + ' · ' +
+        (r.seq === 1 ? 'ประธานกรรมการ' : 'กรรมการ') + '</div>' +
+      (r.round_open ? '' : '<div class="alert alert-warning py-2">🔒 รอบนี้ปิดรับการประเมินแล้ว — ดูคะแนนเดิมได้อย่างเดียว</div>') +
+    '</div></div>' +
+    '<form id="evalF"><fieldset' + disabled + '>' +
+      '<div class="glass-card card mb-3"><div class="card-header"><strong>1) ภาระงาน</strong>' +
+        (r.evaluatee.track === 'executive' ? ' <span class="badge text-bg-secondary">ไม่มีคะแนน</span>' : '') + '</div>' +
+        '<div class="card-body p-3">' +
+          '<div class="form-check"><input class="form-check-input" type="radio" name="workload" id="wl1" value="1"' +
+            (Number(ev.workload_pass) === 1 ? ' checked' : '') + (r.round_open ? ' required' : '') + '>' +
+            '<label class="form-check-label" for="wl1">เป็นไปตามที่ ก.ค.ศ. กำหนด</label></div>' +
+          '<div class="form-check"><input class="form-check-input" type="radio" name="workload" id="wl0" value="0"' +
+            (Number(ev.workload_pass) === 0 ? ' checked' : '') + (r.round_open ? ' required' : '') + '>' +
+            '<label class="form-check-label" for="wl0">ไม่เป็นไปตามที่ ก.ค.ศ. กำหนด</label></div>' +
+          '<div class="form-text">ต้อง “เป็นไปตามที่ ก.ค.ศ. กำหนด” <u>และ</u> คะแนนรวม ≥ 70 จึงจะผ่าน</div>' +
+        '</div></div>' +
+      '<div class="glass-card card mb-3"><div class="card-header"><strong>ส่วนที่ 1: มาตรฐานตำแหน่ง (60 คะแนน)</strong>' +
+        '<br><small>คะแนนข้อ = ระดับ ÷ 4 × คะแนนเต็มข้อ</small></div>' +
+        '<div class="card-body p-3">' + critCards(1) + '</div></div>' +
+      '<div class="glass-card card mb-3"><div class="card-header"><strong>ส่วนที่ 2: ประเด็นท้าทาย (40 คะแนน)</strong></div>' +
+        '<div class="card-body p-3">' + critCards(2) + '</div></div>' +
+      '<div class="glass-card card mb-3"><div class="card-header">ข้อสังเกตและข้อเสนอแนะ</div><div class="card-body p-3 row g-3">' +
+        '<div class="col-md-4"><label class="form-label small">จุดเด่น</label><textarea class="form-control" name="strengths" rows="3">' + esc(ev.strengths || '') + '</textarea></div>' +
+        '<div class="col-md-4"><label class="form-label small">จุดที่ควรพัฒนา</label><textarea class="form-control" name="improvements" rows="3">' + esc(ev.improvements || '') + '</textarea></div>' +
+        '<div class="col-md-4"><label class="form-label small">ข้อคิดเห็นอื่น ๆ</label><textarea class="form-control" name="other_comments" rows="3">' + esc(ev.other_comments || '') + '</textarea></div>' +
+      '</div></div>' +
+      '<div class="glass-card card mb-3 border-info"><div class="card-body p-3 d-flex flex-wrap align-items-center gap-3">' +
+        '<div>ส่วนที่ 1: <strong id="tP1">0.00</strong> / 60</div>' +
+        '<div>ส่วนที่ 2: <strong id="tP2">0.00</strong> / 40</div>' +
+        '<div class="fs-5">รวม: <strong id="tTotal">0.00</strong> / 100</div>' +
+        '<div id="tVerdict" class="fw-bold"></div>' +
+        '<button class="btn btn-primary ms-auto" type="submit"' + disabled + '>💾 บันทึกผลประเมิน</button>' +
+        '<a class="btn btn-outline-secondary" href="#/committee">กลับ</a>' +
+      '</div></div>' +
+    '</fieldset></form>';
+
+    const form = document.getElementById('evalF');
+    const calc = function () {
+      let p1 = 0, p2 = 0, done1 = 0, done2 = 0, n1 = 0, n2 = 0;
+      form.querySelectorAll('.lv-radio').forEach(function (el) {
+        const max = parseFloat(el.dataset.max) || 0;
+        if (el.dataset.part === '1') n1++; else n2++;
+        if (el.checked) {
+          const pts = parseInt(el.value, 10) / 4 * max;
+          if (el.dataset.part === '1') { p1 += pts; done1++; } else { p2 += pts; done2++; }
+        }
+      });
+      document.getElementById('tP1').textContent = p1.toFixed(2);
+      document.getElementById('tP2').textContent = p2.toFixed(2);
+      const total = p1 + p2;
+      document.getElementById('tTotal').textContent = total.toFixed(2);
+      const wl = form.querySelector('input[name=workload]:checked');
+      const v = document.getElementById('tVerdict');
+      if (done1 < n1 / 4 || done2 < n2 / 4 || !wl) {
+        v.textContent = 'รอการประเมิน (ยังให้คะแนนไม่ครบ)'; v.className = 'fw-bold text-white-50'; return;
+      }
+      if (wl.value !== '1') { v.textContent = '✗ ไม่ผ่าน (ภาระงานไม่เป็นไปตาม ก.ค.ศ.)'; v.className = 'fw-bold text-danger'; return; }
+      if (total >= 70) { v.textContent = '✓ ผ่านเกณฑ์ (≥ 70%)'; v.className = 'fw-bold text-success'; }
+      else { v.textContent = '✗ ไม่ผ่าน (ต่ำกว่า 70%)'; v.className = 'fw-bold text-danger'; }
+    };
+    form.addEventListener('change', calc);
+    calc();
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (!r.round_open) return;
+      const levelsOut = {};
+      form.querySelectorAll('.lv-radio:checked').forEach(function (el) {
+        levelsOut[el.dataset.cid] = parseInt(el.value, 10);
+      });
+      const wl = form.querySelector('input[name=workload]:checked');
+      try {
+        const out = await api('evalSave', {
+          submission_id: subId,
+          round: round,
+          workload: wl ? wl.value : '',
+          levels: levelsOut,
+          strengths: form.elements.strengths.value.trim(),
+          improvements: form.elements.improvements.value.trim(),
+          other_comments: form.elements.other_comments.value.trim()
+        });
+        await renderEvalForm(subId, round);
+        msg('บันทึกแล้ว — ส่วนที่ 1: ' + out.part1_score.toFixed(2) + '/60 · ส่วนที่ 2: ' +
+          out.part2_score.toFixed(2) + '/40 · รวม ' + out.score.toFixed(2) + '/100 ' +
+          (out.passed ? '✓ ผ่านเกณฑ์' : '✗ ไม่ผ่านเกณฑ์'));
+      } catch (err) { msg(err.message, 'danger'); }
+    });
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
+async function renderResults() {
+  layout('ผลการประเมินของฉัน', '<div id="resultBox">กำลังโหลด…</div>');
+  const box = document.getElementById('resultBox');
+  try {
+    const r = await api('resultsGet', { year: resultState.year });
+    const years = r.years || [];
+    if (!resultState.year || !years.some(function (y) { return y.id === resultState.year; })) {
+      resultState.year = r.year ? r.year.id : (years[0] ? years[0].id : 0);
+    }
+    const yearOpts = years.map(function (y) {
+      return '<option value="' + y.id + '"' + (y.id === resultState.year ? ' selected' : '') + '>' +
+        esc(y.year_name) + (y.is_active ? ' (active)' : '') + '</option>';
+    }).join('') || '<option value="">— ไม่มีปีงบ —</option>';
+
+    const cards = [1, 2].map(function (round) {
+      const d = r.rounds[round] || {};
+      let body = '';
+      if (!d.view_open) {
+        body = '<p class="text-white-50 mb-0">🔒 ยังไม่เปิดเผยผลรอบนี้ (admin จะเปิดดูผลเมื่อพร้อม)</p>';
+      } else if (!r.has_submission) {
+        body = '<p class="text-white-50 mb-0">ยังไม่มีข้อมูล PA ที่ส่งในปีนี้</p>';
+      } else if (!d.count) {
+        body = '<p class="text-white-50 mb-0">กรรมการยังไม่ให้คะแนนรอบนี้</p>';
+      } else {
+        const rows = d.rows.map(function (x) {
+          return '<tr><td>' + esc(x.committee_name) + '</td>' +
+            '<td>' + (x.seq === 1 ? '<span class="badge text-bg-warning">ประธาน</span>' : '<span class="badge text-bg-info">กรรมการ</span>') + '</td>' +
+            '<td>' + (x.workload_pass === 1 ? 'ตาม ก.ค.ศ.' : '<span class="text-danger">ไม่ตาม ก.ค.ศ.</span>') + '</td>' +
+            '<td>' + Number(x.part1_score || 0).toFixed(2) + '</td>' +
+            '<td>' + Number(x.part2_score || 0).toFixed(2) + '</td>' +
+            '<td><strong>' + Number(x.score || 0).toFixed(2) + '</strong></td>' +
+            '<td><span class="badge ' + (x.passed ? 'text-bg-success' : 'text-bg-danger') + '">' +
+              (x.passed ? 'ผ่าน' : 'ไม่ผ่าน') + '</span></td></tr>';
+        }).join('');
+        const notes = d.rows.filter(function (x) { return x.strengths || x.improvements || x.other_comments; }).map(function (x) {
+          return '<div class="border rounded p-2 mb-1 small"><strong>ข้อเสนอแนะจาก ' + esc(x.committee_name) + ':</strong>' +
+            (x.strengths ? '<div>จุดเด่น: ' + esc(x.strengths) + '</div>' : '') +
+            (x.improvements ? '<div>ควรพัฒนา: ' + esc(x.improvements) + '</div>' : '') +
+            (x.other_comments ? '<div>อื่น ๆ: ' + esc(x.other_comments) + '</div>' : '') + '</div>';
+        }).join('');
+        body = '<div class="table-responsive"><table class="table table-sm table-striped table-dark mb-2 align-middle">' +
+          '<thead><tr><th>กรรมการ</th><th>บทบาท</th><th>ภาระงาน</th><th>ส่วนที่ 1/60</th><th>ส่วนที่ 2/40</th><th>รวม/100</th><th>ผล</th></tr></thead>' +
+          '<tbody>' + rows + '</tbody></table></div>' +
+          '<p class="mb-1">คะแนนเฉลี่ย ' + d.count + ' คน: <strong>' + Number(d.avg).toFixed(2) + ' / 100</strong> ' +
+            '<span class="badge ' + (d.all_pass ? 'text-bg-success' : 'text-bg-danger') + '">' +
+            (d.all_pass ? 'ผ่านทุกกรรมการ' : 'มีกรรมการให้ไม่ผ่าน') + '</span></p>' + notes;
+      }
+      return '<div class="glass-card card mb-3"><div class="card-header ' + (round === 1 ? 'bg-primary' : 'bg-success') + ' text-white">' +
+        '<strong>รอบที่ ' + round + ' — ปีงบ ' + esc(r.year ? r.year.year_name : '-') + '</strong></div>' +
+        '<div class="card-body p-3">' + body + '</div></div>';
+    }).join('');
+
+    box.innerHTML = '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">' +
+      '<select class="form-select form-select-sm" id="resYear" style="width:auto">' + yearOpts + '</select>' +
+      '<div class="d-flex gap-2"><button class="btn btn-outline-light btn-sm" id="resPrint">🖨️ พิมพ์</button>' +
+      '<a class="btn btn-outline-secondary btn-sm" href="#/dashboard">← หน้าหลัก</a></div></div>' + cards;
+    document.getElementById('resYear').addEventListener('change', function () {
+      resultState.year = parseInt(this.value, 10) || 0; renderResults();
+    });
+    document.getElementById('resPrint').addEventListener('click', function () { window.print(); });
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
 /* ---------- router ---------- */
 async function route() {
   const parts = (location.hash || '#/login').replace(/^#\/?/, '').split('/');
@@ -978,6 +1551,37 @@ async function route() {
         return;
       }
       return await renderPaTracking();
+    }
+    if (page === 'assign') {
+      if (['admin', 'staff'].indexOf(user.role) === -1) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะ admin/เจ้าหน้าที่ที่แต่งตั้งกรรมการได้</div>');
+        return;
+      }
+      return await renderAssignment();
+    }
+    if (page === 'committee') {
+      if (user.role !== 'committee') {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะกรรมการที่ประเมินได้</div>');
+        return;
+      }
+      return await renderCommitteeTasks();
+    }
+    if (page === 'eval') {
+      if (user.role !== 'committee') {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะกรรมการที่ประเมินได้</div>');
+        return;
+      }
+      const subId = parseInt(parts[1], 10) || 0;
+      const round = parseInt(parts[2], 10) || 0;
+      if (!subId || (round !== 1 && round !== 2)) { location.hash = '#/committee'; return; }
+      return await renderEvalForm(subId, round);
+    }
+    if (page === 'results') {
+      if (['teacher', 'deputy'].indexOf(user.role) === -1) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะครู/รองผู้อำนวยการที่ดูผลได้</div>');
+        return;
+      }
+      return await renderResults();
     }
     location.hash = '#/dashboard';
   } catch (err) {

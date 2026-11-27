@@ -53,6 +53,18 @@ function saveSignature_(sig, oldPath) {
  * Drive ไม่อนุญาตให้ฝังภาพข้ามโดเมน (cross-site) โดยตรง
  * จึงส่งเป็น base64 ผ่าน Web App ให้ frontend แปลงเป็น data URL
  */
+function bytesToBinaryString_(bytes) {
+  var parts = [];
+  for (var i = 0; i < bytes.length; i += 8192) {
+    var chunk = [];
+    for (var j = i; j < Math.min(i + 8192, bytes.length); j++) {
+      chunk.push(String.fromCharCode(bytes[j] & 0xff));
+    }
+    parts.push(chunk.join(''));
+  }
+  return parts.join('');
+}
+
 function apiSignature_(b) {
   var raw = clean_(b.id || b.path);
   var m = /[?&]id=([^&]+)/.exec(raw);
@@ -62,7 +74,7 @@ function apiSignature_(b) {
   var blob = file.getBlob();
   return ok_({
     mime: blob.getContentType(),
-    data: Utilities.base64Encode(blob.getBytes())
+    data: Utilities.base64Encode(bytesToBinaryString_(blob.getBytes()))
   });
 }
 

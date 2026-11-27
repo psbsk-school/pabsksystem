@@ -43,7 +43,8 @@ function saveSignature_(sig, oldPath) {
   var ext = mime === 'image/jpeg' ? 'jpg' : mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : '';
   if (!ext) throw new ApiError_('รองรับเฉพาะไฟล์ JPG, PNG, WEBP');
   var fname = 'sig_' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMddHHmmss') + '_' + randomHex_(12) + '.' + ext;
-  var file = DriveApp.getFolderById(CFG.DRIVE_FOLDER_ID).createFile(fname, bytes, mime);
+  var blob = Utilities.newBlob(bytes, mime, fname);
+  var file = DriveApp.getFolderById(CFG.DRIVE_FOLDER_ID).createFile(blob);
   try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) {}
   deleteSignature_(oldPath);
   return 'https://drive.google.com/uc?export=view&id=' + file.getId();
@@ -53,16 +54,21 @@ function saveSignature_(sig, oldPath) {
  * Drive ไม่อนุญาตให้ฝังภาพข้ามโดเมน (cross-site) โดยตรง
  * จึงส่งเป็น base64 ผ่าน Web App ให้ frontend แปลงเป็น data URL
  */
-function bytesToBinaryString_(bytes) {
-  var parts = [];
-  for (var i = 0; i < bytes.length; i += 8192) {
-    var chunk = [];
-    for (var j = i; j < Math.min(i + 8192, bytes.length); j++) {
-      chunk.push(String.fromCharCode(bytes[j] & 0xff));
-    }
-    parts.push(chunk.join(''));
+function base64FromBytes_(bytes) {
+  var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  var out = '';
+  var buf = [];
+  for (var i = 0; i < bytes.length; i += 3) {
+    var b0 = bytes[i] & 0xff;
+    var b1 = i + 1 < bytes.length ? bytes[i + 1] & 0xff : 0;
+    var b2 = i + 2 < bytes.length ? bytes[i + 2] & 0xff : 0;
+    var n = (b0 << 16) | (b1 << 8) | b2;
+    buf.push(chars.charAt((n >> 18) & 63), chars.charAt((n >> 12) & 63),
+      (i + 1 < bytes.length ? chars.charAt((n >> 6) & 63) : '='),
+      (i + 2 < bytes.length ? chars.charAt(n & 63) : '='));
+    if (buf.length >= 4000) { out += buf.join(''); buf = []; }
   }
-  return parts.join('');
+  return out + buf.join('');
 }
 
 function apiSignature_(b) {
@@ -74,7 +80,7 @@ function apiSignature_(b) {
   var blob = file.getBlob();
   return ok_({
     mime: blob.getContentType(),
-    data: Utilities.base64Encode(bytesToBinaryString_(blob.getBytes()))
+    data: base64FromBytes_(blob.getBytes())
   });
 }
 

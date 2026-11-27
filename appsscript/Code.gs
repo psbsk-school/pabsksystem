@@ -1,90 +1,85 @@
 /**
- * Apps Script backend สำหรับเว็บที่ deploy บน GitHub Pages
- * 1) แก้ CONFIG ด้านล่างด้วย Spreadsheet ID / Drive Folder ID
- * 2) clasp push
- * 3) ใน Apps Script Editor: Deploy > New deployment > Web app
- *    - Execute as: Me
- *    - Who has access: Anyone
- * 4) เอา Web app URL ไปใส่ใน web/app.js (API_URL)
+ * bskpa-system — Web App router
+ * Frontend (GitHub Pages) เรียกผ่าน ?action=... (GET) หรือ POST JSON {action,...}
  */
 
-const CONFIG = {
-  SPREADSHEET_ID: '1RWwH1HCpLb_b_nV3uRCK2EvtRPHwuFYAIF0d668lvHg',
-  DRIVE_FOLDER_ID: '1brllvZdBXq_5O2ELHm7_hpIf_ztuXRlf',
-  SHEET_NAME: 'data'
-};
-
 function doGet(e) {
-  const action = (e && e.parameter && e.parameter.action) || 'health';
-  try {
-    switch (action) {
-      case 'health':
-        return respond_({ ok: true, service: 'test3-api', at: new Date().toISOString() });
-      case 'list':
-        return respond_({ ok: true, rows: readRows_() });
-      case 'files':
-        return respond_({ ok: true, files: listDriveFiles_() });
-      default:
-        return respond_({ ok: false, error: 'Unknown action: ' + action });
-    }
-  } catch (err) {
-    return respond_({ ok: false, error: String(err) });
-  }
+  var p = (e && e.parameter) || {};
+  return handleAction_(p.action || 'health', p);
 }
 
 function doPost(e) {
+  var b = {};
   try {
-    const body = e && e.postData ? JSON.parse(e.postData.contents) : {};
-    if (!body.action) return respond_({ ok: false, error: 'Missing action' });
+    b = (e && e.postData) ? JSON.parse(e.postData.contents) : {};
+  } catch (err) {
+    return fail_('JSON ไม่ถูกต้อง: ' + String(err));
+  }
+  return handleAction_(b.action, b);
+}
 
-    switch (body.action) {
-      case 'append':
-        return respond_({ ok: true, row: appendRow_(body.values || []) });
+function handleAction_(action, b) {
+  try {
+    switch (action) {
+      case 'health':
+        return ok_({ service: 'bskpa-api', at: new Date().toISOString() });
+
+      case 'files':
+        return ok_({ files: listDriveFiles_() });
+
+      /* ---- auth ---- */
+      case 'login':
+        return apiLogin_(b);
+      case 'me':
+        return apiMe_(b);
+      case 'logout':
+        return apiLogout_(b);
+
+      /* ---- personnel ---- */
+      case 'userList':
+        requireAuth_(b, ['admin', 'staff', 'director', 'deputy']);
+        return apiUserList_(b);
+      case 'userGet':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiUserGet_(b);
+      case 'userSave':
+        return apiUserSave_(b, requireAuth_(b, ['admin']));
+      case 'userDelete':
+        return apiUserDelete_(b, requireAuth_(b, ['admin']));
+
+      /* ---- committee ---- */
+      case 'committeeList':
+        requireAuth_(b, ['admin', 'staff', 'director', 'deputy']);
+        return apiCommitteeList_(b);
+      case 'committeeGet':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiCommitteeGet_(b);
+      case 'committeeSave':
+        return apiCommitteeSave_(b, requireAuth_(b, ['admin']));
+      case 'committeeDelete':
+        return apiCommitteeDelete_(b, requireAuth_(b, ['admin']));
+
+      /* ---- settings / fiscal ---- */
+      case 'settingsList':
+        requireAuth_(b);
+        return apiSettingsList_();
+      case 'settingSave':
+        requireAuth_(b, ['admin']);
+        return apiSettingSave_(b);
+      case 'fiscalList':
+        requireAuth_(b);
+        return apiFiscalList_();
+
+      /* ---- one-time migration ---- */
+      case 'adminImport':
+        return apiAdminImport_(b);
+
       default:
-        return respond_({ ok: false, error: 'Unknown action: ' + body.action });
+        return fail_('ไม่พบ action: ' + clean_(action), 404);
     }
   } catch (err) {
-    return respond_({ ok: false, error: String(err) });
+    var msg = err && err.message ? err.message : String(err);
+    var code = err && err.code ? err.code : 500;
+    return fail_(msg, code);
   }
-}
-
-function respond_(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
-}
-
-function getSheet_() {
-  if (!CONFIG.SPREADSHEET_ID || CONFIG.SPREADSHEET_ID.indexOf('PASTE_') === 0) {
-    throw new Error('Please set CONFIG.SPREADSHEET_ID in Code.gs');
-  }
-  const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
-  let sheet = ss.getSheetByName(CONFIG.SHEET_NAME);
-  if (!sheet) sheet = ss.insertSheet(CONFIG.SHEET_NAME);
-  if (sheet.getLastRow() === 0) sheet.appendRow(['created_at', 'value']);
-  return sheet;
-}
-
-function readRows_() {
-  const sheet = getSheet_();
-  const lastRow = sheet.getLastRow();
-  const lastCol = sheet.getLastColumn();
-  if (lastRow < 2) return [];
-  return sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
-}
-
-function appendRow_(values) {
-  const row = [new Date().toISOString()].concat(values);
-  getSheet_().appendRow(row);
-  return row;
-}
-
-function listDriveFiles_() {
-  if (!CONFIG.DRIVE_FOLDER_ID || CONFIG.DRIVE_FOLDER_ID.indexOf('PASTE_') === 0) return [];
-  const files = DriveApp.getFolderById(CONFIG.DRIVE_FOLDER_ID).getFiles();
-  const out = [];
-  while (files.hasNext()) {
-    const file = files.next();
-    out.push({ id: file.getId(), name: file.getName(), url: file.getUrl() });
-  }
-  return out;
 }

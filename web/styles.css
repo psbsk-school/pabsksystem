@@ -1,20 +1,26 @@
-:root {
-  color-scheme: light dark;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+/* ส่วนเสริมเล็กน้อยจาก dark-glass.css */
+
+#app { min-height: 100vh; }
+.glass-card { margin-bottom: 1rem; }
+.table td, .table th { vertical-align: middle; }
+.table img.sig-thumb { max-height: 80px; max-width: 140px; object-fit: contain; }
+
+.cred-box {
+  background: rgba(34, 197, 94, .08);
+  border: 1px solid rgba(34, 197, 94, .35);
+  border-radius: .75rem;
+  padding: .9rem 1rem;
+  margin-top: 1rem;
 }
-body { margin: 0; padding: 2rem 1rem; }
-main { max-width: 680px; margin: 0 auto; }
-h1 { margin-bottom: .25rem; }
-.sub { color: #888; margin-top: 0; }
-section { margin-top: 1.75rem; }
-h2 { font-size: 1rem; }
-pre, input, button {
-  font: inherit;
-  border: 1px solid #8886;
-  border-radius: 8px;
-  padding: .6rem .8rem;
+.cred-box code { font-size: 1.05rem; }
+
+.hero-side .hero-stat { margin-bottom: .75rem; }
+.role-chips .badge { margin: 0 .25rem .25rem 0; }
+
+.multi-hint { font-size: .85rem; color: var(--pa-muted-fg); }
+.form-label { margin-bottom: .3rem; }
+.form-check-label { user-select: none; }
+
+@media (max-width: 575.98px) {
+  .table-responsive { font-size: .9rem; }
 }
-pre { overflow-x: auto; white-space: pre-wrap; background: #8881; }
-.row { display: flex; gap: .5rem; }
-.row input { flex: 1; }
-button { cursor: pointer; }

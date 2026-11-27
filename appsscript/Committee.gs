@@ -1,0 +1,150 @@
+/**
+ * bskpa-system — กรรมการ (Committee CRUD)
+ * กติกาดึงมาจาก admin/save_committee.php, committee_helper.php, committees.php เดิม
+ */
+
+function apiCommitteeList_(b) {
+  var out = table_('users', CFG.USER_HEADERS)
+    .filter(function (u) { return clean_(u.role) === 'committee'; })
+    .map(publicUser_);
+  return ok_({ users: out });
+}
+
+function apiCommitteeGet_(b) {
+  var u = getRec_('users', CFG.USER_HEADERS, 'id', b.id);
+  if (!u || clean_(u.role) !== 'committee') throw new ApiError_('ไม่พบกรรมการที่ระบุ');
+  return ok_({ user: publicUser_(u) });
+}
+
+function nextCommitteeUsername_() {
+  var max = 0;
+  table_('users', CFG.USER_HEADERS).forEach(function (u) {
+    var m = /^com(\d+)$/.exec(clean_(u.username));
+    if (m) max = Math.max(max, parseInt(m[1], 10) || 0);
+  });
+  for (var n = max + 1; n < max + 30; n++) {
+    var name = 'com' + String(n).padStart(3, '0');
+    var dup = table_('users', CFG.USER_HEADERS).some(function (u) { return clean_(u.username) === name; });
+    if (!dup) return name;
+  }
+  throw new ApiError_('ไม่สามารถสร้างชื่อผู้ใช้กรรมการได้');
+}
+
+function saveSignature_(sig, oldPath) {
+  if (!sig || !sig.dataBase64) return clean_(oldPath);
+  var bytes;
+  try {
+    bytes = Utilities.base64Decode(String(sig.dataBase64).replace(/^data:[^;]+;base64,/, ''));
+  } catch (e) {
+    throw new ApiError_('ไฟล์ลายเซ็นไม่ถูกต้อง');
+  }
+  if (bytes.length > 2 * 1024 * 1024) throw new ApiError_('ไฟล์ลายเซ็นต้องไม่เกิน 2MB');
+  var mime = clean_(sig.mimeType).toLowerCase();
+  var ext = mime === 'image/jpeg' ? 'jpg' : mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : '';
+  if (!ext) throw new ApiError_('รองรับเฉพาะไฟล์ JPG, PNG, WEBP');
+  var fname = 'sig_' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMddHHmmss') + '_' + randomHex_(12) + '.' + ext;
+  var file = DriveApp.getFolderById(CFG.DRIVE_FOLDER_ID).createFile(fname, bytes, mime);
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) {}
+  deleteSignature_(oldPath);
+  return 'https://drive.google.com/uc?export=view&id=' + file.getId();
+}
+
+function deleteSignature_(path) {
+  var m = /[?&]id=([^&]+)/.exec(clean_(path));
+  if (!m) return;
+  try { DriveApp.getFileById(decodeURIComponent(m[1])).setTrashed(true); } catch (e) {}
+}
+
+function validateCommittee_(b, existing) {
+  var isEdit = !!existing;
+  var old = existing || {};
+  var v = {};
+
+  v.prefix = clean_(b.prefix);
+  if (v.prefix && CFG.PREFIXES.indexOf(v.prefix) === -1) throw new ApiError_('คำนำหน้าไม่ถูกต้อง');
+  v.first_name = clean_(b.first_name);
+  v.last_name = clean_(b.last_name);
+  if (!v.first_name || !v.last_name) throw new ApiError_('กรุณากรอกชื่อและนามสกุล');
+
+  v.committee_position = clean_(b.committee_position);
+  if (CFG.COMMITTEE_POSITIONS.indexOf(v.committee_position) === -1) throw new ApiError_('กรุณาเลือกตำแหน่งกรรมการให้ถูกต้อง');
+
+  v.status = clean_(b.status) || 'active';
+  if (['active', 'inactive'].indexOf(v.status) === -1) v.status = 'active';
+
+  if (isEdit) {
+    v.id = parseInt(old.id, 10);
+    v.username = clean_(old.username);
+    v.password = clean_(old.password);
+    v.created_at = clean_(old.created_at);
+    v.id_card = clean_(old.id_card);
+    v.personnel_type = clean_(old.personnel_type);
+    v.position = clean_(old.position);
+    v.academic_standing = clean_(old.academic_standing);
+    v.department = clean_(old.department);
+    v.subject_group = clean_(old.subject_group);
+    v.grade_level = clean_(old.grade_level);
+    v.room = clean_(old.room);
+    v.salary_rank = clean_(old.salary_rank);
+    v.salary_amount = clean_(old.salary_amount);
+    v.is_head_department = old.is_head_department;
+    v.is_head_grade = old.is_head_grade;
+    v.role = 'committee';
+    v.signature_path = clean_(old.signature_path);
+    if (b.reset_password) {
+      v.plainPassword = randomCommitteePassword_();
+      v.password = hashPw_(v.plainPassword, v.username);
+    }
+  } else {
+    v.id = nextId_('users', CFG.USER_HEADERS);
+    v.username = nextCommitteeUsername_();
+    v.plainPassword = randomCommitteePassword_();
+    v.password = hashPw_(v.plainPassword, v.username);
+    v.created_at = new Date().toISOString();
+    v.id_card = ''; v.personnel_type = ''; v.position = ''; v.academic_standing = '';
+    v.department = ''; v.subject_group = ''; v.grade_level = ''; v.room = '';
+    v.salary_rank = ''; v.salary_amount = '';
+    v.is_head_department = 0; v.is_head_grade = 0;
+    v.role = 'committee';
+    v.signature_path = '';
+  }
+
+  v.signature_path = saveSignature_(b.signature, v.signature_path);
+  return v;
+}
+
+function apiCommitteeSave_(b) {
+  var existing = null;
+  if (b.id) {
+    existing = getRec_('users', CFG.USER_HEADERS, 'id', b.id);
+    if (!existing || clean_(existing.role) !== 'committee') throw new ApiError_('ไม่พบกรรมการที่ระบุ');
+  }
+  var v = validateCommittee_(b, existing);
+
+  var rec = {
+    id: v.id, username: v.username, password: v.password, prefix: v.prefix,
+    first_name: v.first_name, last_name: v.last_name, id_card: v.id_card,
+    personnel_type: v.personnel_type, position: v.position,
+    academic_standing: v.academic_standing, department: v.department,
+    subject_group: v.subject_group, grade_level: v.grade_level, room: v.room,
+    salary_rank: v.salary_rank, salary_amount: v.salary_amount,
+    is_head_department: v.is_head_department, is_head_grade: v.is_head_grade,
+    committee_position: v.committee_position, signature_path: v.signature_path,
+    role: 'committee', status: v.status, created_at: v.created_at
+  };
+
+  if (existing) updateRec_('users', CFG.USER_HEADERS, 'id', v.id, rec);
+  else appendRec_('users', CFG.USER_HEADERS, rec);
+
+  var out = { user: publicUser_(rec) };
+  if (v.plainPassword) out.credentials = { username: v.username, password: v.plainPassword };
+  return ok_(out);
+}
+
+function apiCommitteeDelete_(b) {
+  var u = getRec_('users', CFG.USER_HEADERS, 'id', b.id);
+  if (!u || clean_(u.role) !== 'committee') throw new ApiError_('ไม่พบกรรมการที่ระบุ');
+  deleteSignature_(u.signature_path);
+  deleteRec_('users', CFG.USER_HEADERS, 'id', b.id);
+  return ok_({});
+}

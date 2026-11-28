@@ -3004,6 +3004,14 @@ function rpPeople(roles) {
   return !roles ? list : list.filter(function (p) { return roles.indexOf(p.role) !== -1; });
 }
 
+/** รายงานสถานะแต่งตั้ง: ไม่นับ ผู้อำนวยการ และตำแหน่งที่ไม่ระบุ */
+function rpAssignPeople_() {
+  return rpPeople().filter(function (p) {
+    const position = String(p.position || '').trim();
+    return position && position !== 'ผู้อำนวยการ';
+  });
+}
+
 function rpPageSize(kind) {
   let el = document.getElementById('report-page-size');
   if (!el) {
@@ -3693,7 +3701,7 @@ function rpAssignSection(title, keys, list, keyOf) {
 async function renderAssignReport() {
   const data = await rpLoad();
   rpPageSize('landscape');
-  const people = rpPeople();
+  const people = rpAssignPeople_();
   let stat = { total: people.length, full: 0, partial: 0, none: 0 };
   const missing = [];
   people.forEach(function (p) {

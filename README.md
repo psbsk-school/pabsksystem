@@ -7,6 +7,8 @@
 - **Database**: Google Sheets (`users`, `sessions`, `settings`, `fiscal_years`, …)
 - **ไฟล์ลายเซ็น**: Google Drive (โฟลเดอร์ที่กำหนด)
 
+> 📘 เอกสารภาพรวมระบบ/ส่งมอบ: [`docs/SYSTEM.md`](docs/SYSTEM.md) · กติกาต้นฉบับห้ามตัดทอน: [`PROJECT_STATUS.md`](PROJECT_STATUS.md)
+
 ## สถานะปัจจุบัน (Phase 1 ✅ + Phase 2A ✅ + Phase 2B ✅ + Phase 2C ✅ + Phase 2D ✅ + Phase 2E ✅ + Phase 2F ✅ + ปรับสิทธิ์จัดการข้อมูล ✅)
 
 | ฟีเจอร์ | สถานะ |

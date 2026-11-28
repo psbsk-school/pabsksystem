@@ -30,6 +30,12 @@ function esc(v) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+const FOOTER_TEXT = 'BSK-PA-System copyright 2569|| พัฒนาโดย Manasay Hajida-oh';
+function footerHtml_(classes) {
+  return '<footer class="text-center text-white-50 small ' + (classes || '') + '">' +
+    esc(FOOTER_TEXT) + '</footer>';
+}
+
 function thaiIdValid(s) {
   s = String(s || '').replace(/\D/g, '');
   if (!/^\d{13}$/.test(s)) return false;
@@ -238,6 +244,7 @@ function layout(title, body) {
       '<main class="pa-page container-fluid px-3 px-lg-4 py-4">' +
         '<div class="pa-page-head"><h1 class="pa-page-title">' + esc(title) + '</h1></div>' +
         '<div id="msgbox"></div>' + body +
+        footerHtml_('mt-4 pt-3 border-top') +
       '</main>' +
     '</div>' +
   '</div>';
@@ -314,7 +321,8 @@ function renderLogin() {
         '</div>' +
       '</div>' +
     '</div>' +
-  '</div></div>';
+  '</div></div>' +
+  footerHtml_('mt-4 pb-3');
 
   const form = document.getElementById('loginForm');
   const pw = form.elements['password'];

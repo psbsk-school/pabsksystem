@@ -198,10 +198,15 @@ function apiPaTracking_(b) {
   var byUser = {};
   subs.forEach(function (s) { byUser[String(s.user_id)] = s; });
 
-  var allowed = ['teacher', 'deputy', 'director', 'staff'];
-  var order = { 'ผู้อำนวยการ': 0, 'รองผู้อำนวยการ': 1, 'ครู': 2, 'ครูผู้ช่วย': 3, 'ครูผู้สอน': 4, 'ครูพี่เลี้ยง': 5 };
+  // ผู้อำนวยการไม่ต้องส่งข้อตกลง PA / รายงาน PA — ไม่แสดงในหน้าติดตาม (กติกาการประเมินอื่นไม่เปลี่ยน)
+  var allowed = ['teacher', 'deputy', 'staff'];
+  var exemptPosition = 'ผู้อำนวยการ';
+  var order = { 'รองผู้อำนวยการ': 1, 'ครู': 2, 'ครูผู้ช่วย': 3, 'ครูผู้สอน': 4, 'ครูพี่เลี้ยง': 5 };
   var rows = table_('users', CFG.USER_HEADERS)
-    .filter(function (u) { return allowed.indexOf(clean_(u.role)) !== -1 && clean_(u.status) === 'active'; })
+    .filter(function (u) {
+      return allowed.indexOf(clean_(u.role)) !== -1 && clean_(u.status) === 'active' &&
+        clean_(u.position) !== exemptPosition;
+    })
     .map(function (u) {
       var s = byUser[String(parseInt(u.id, 10))] || {};
       var pub = publicUser_(u);

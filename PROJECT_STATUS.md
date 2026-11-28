@@ -53,7 +53,7 @@
 - admin: ทุกอย่าง.
 - staff: directory, tracking, progress, settings, pa3/sum3/summary/promotion reports, comp2/comp3 overviews (อ่าน), **แต่งตั้งทั้ง 4 หน้า (assign_committees, assign_comp2, assign_comp3)** + assign_report. **ปรับสิทธิ์ใน Apps Script (ไม่ใช่กติกา PHP เดิม): staff ได้ CRUD บุคลากร/กรรมการเท่า admin** (ทุก action ถูก audit). ทำไม่ได้: ปีงบ, fiscal, import, reset รหัส, ให้คะแนน (comp2.php/comp3.php/evaluate.php บล็อก).
 - teacher/deputy: ส่ง PA, ดูผล (ตามสวิตช์), profile, comp2/comp3 desk (เฉพาะที่ได้รับแต่งตั้ง + ตรงกติกา).
-- director: profile, comp2/comp3 desk (ตามสิทธิ์), dashboard.
+- director: profile, comp2/comp3 desk (ตามสิทธิ์), dashboard. **ตำแหน่งผู้อำนวยการไม่ต้องส่งข้อตกลง PA/รายงาน PA และไม่ปรากฏในหน้าติดตาม PA** (ปรับเฉพาะหน้าส่ง/ติดตาม PA — กติกาการรับการประเมิน อป.1–3 และรายงาน 6 หน้ายังคงตามฟอร์มราชการเดิม รวมถึง ผอ. เป็นผู้ประเมินรองผอ. และเซ็นรายงาน).
 - committee: dashboard งานที่ได้รับมอบหมาย + evaluate (ต้องถูกแต่งตั้ง + รอบเปิด).
 - **PA tracking (admin + staff เท่านั้น)**: หน้าติดตามการส่ง PA มีช่องติ๊กเลือก — ลบลิงก์ได้รายคน / หลายคน / ทั้งปีที่กำลังดู (`paLinksDelete`, ลบแถว submission ทั้งแถวของปีนั้น + บันทึก audit; ไม่มีในบทบาทอื่น).
 

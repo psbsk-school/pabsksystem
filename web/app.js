@@ -295,7 +295,7 @@ function renderLogin() {
       '<section class="login-card glass-card p-3 p-lg-4">' +
         '<div class="login-brand text-center mb-3">' +
           '<div class="logo-mark">PA</div>' +
-          '<h1 class="h6 fw-bold mt-2 mb-1">ระบบบริหารงานบุคคลและกรรมการ</h1>' +
+          '<h1 class="h6 fw-bold mt-2 mb-1">ระบบส่งและประเมินผล PA</h1>' +
           '<p class="text-white-50 small mb-0">โรงเรียนบ้านสุไหงโก-ลก · สพป.นราธิวาส เขต 2</p>' +
         '</div>' +
         '<h2 class="h5 mb-3 text-center">เข้าสู่ระบบ</h2>' +
@@ -303,7 +303,7 @@ function renderLogin() {
         '<form id="loginForm" autocomplete="off">' +
           '<label class="form-label small text-white-50 mb-1" for="loginUsername">ชื่อผู้ใช้ (Username)</label>' +
           '<div class="input-group mb-2"><span class="input-group-text">@</span>' +
-            '<input id="loginUsername" class="form-control" name="username" required maxlength="50" autofocus placeholder="เช่น teacher01 หรือ com001" autocomplete="username"></div>' +
+            '<input id="loginUsername" class="form-control" name="username" required maxlength="50" autofocus placeholder="เช่น 001234 หรือ com001" autocomplete="username"></div>' +
           '<label class="form-label small text-white-50 mb-1" for="loginPassword">รหัสผ่าน (Password)</label>' +
           '<div class="input-group mb-1"><span class="input-group-text">•••</span>' +
             '<input id="loginPassword" class="form-control" name="password" type="password" required placeholder="รหัสผ่านของบัญชีคุณ" autocomplete="current-password">' +
@@ -311,14 +311,18 @@ function renderLogin() {
           '<button class="btn btn-success w-100 mt-2" type="submit">เข้าสู่ระบบ</button>' +
         '</form>' +
         '<div class="login-help mt-3">' +
-          '<div class="login-help-title mb-1">ตัวอย่างการกรอก (เป็นแนวทางเท่านั้น — ใช้บัญชีของตนเอง)</div>' +
-          '<dl class="row g-1 mb-0 small">' +
-            '<dt class="col-sm-2">Username</dt>' +
-            '<dd class="col-sm-10">ชื่อผู้ใช้ที่ได้รับ · บุคลากรเช่น <code>teacher01</code>, <code>039503</code> · กรรมการเช่น <code>com001</code></dd>' +
-            '<dt class="col-sm-2">Password</dt>' +
-            '<dd class="col-sm-10">บุคลากร: <code>bsk</code> + 4 หลักท้ายบัตร (เช่น <code>bsk1234</code>) · กรรมการ: รหัส 6 ตัวตามสลิป</dd>' +
-          '</dl>' +
-          '<div class="small text-white-50 mt-1">เปลี่ยนรหัสเองแล้วจำไม่ได้ → ติดต่อ admin เพื่อรีเซ็ต</div>' +
+          '<div class="login-help-title mb-1">ตัวอย่างการกรอก</div>' +
+          '<div class="login-help-group">' +
+            '<div class="login-help-group-title">ครูและบุคลากร</div>' +
+            '<div class="login-help-line"><span class="login-help-key">Username :</span> เลขท้าย 6 หลักของบัตรประชาชน (<code>001234</code>)</div>' +
+            '<div class="login-help-line"><span class="login-help-key">Password :</span> <code>bsk+4</code> หลักท้ายบัตร (เช่น <code>bsk1234</code>)</div>' +
+          '</div>' +
+          '<div class="login-help-group mt-2">' +
+            '<div class="login-help-group-title">กรรมการ</div>' +
+            '<div class="login-help-line"><span class="login-help-key">Username:</span> <code>comxxx</code> ( xxx คือ เลขประจำตัว 3 หลัก)</div>' +
+            '<div class="login-help-line"><span class="login-help-key">Password:</span> รหัส 6 ตัวตามสลิป</div>' +
+          '</div>' +
+          '<div class="small text-white-50 mt-2">เปลี่ยนรหัสเองแล้วจำไม่ได้ → ติดต่อ admin เพื่อรีเซ็ต</div>' +
         '</div>' +
         '<div class="role-chips mt-2 small text-white-50 text-center">รองรับทุกบทบาทในสถานศึกษา</div>' +
       '</section>' +

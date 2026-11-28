@@ -6,7 +6,8 @@
  * committee/save_evaluation.php, committee/dashboard.php, teacher/results.php เดิม
  */
 
-var EVAL_ALLOWED_PERSONNEL = ['teacher', 'deputy', 'director', 'staff'];
+var EVAL_ALLOWED_PERSONNEL = ['teacher', 'deputy', 'staff'];
+var EVAL_EXEMPT_POSITION = 'ผู้อำนวยการ';
 var EVAL_POSITION_ORDER = {
   'ผู้อำนวยการ': 0, 'รองผู้อำนวยการ': 1, 'ครู': 2,
   'ครูผู้ช่วย': 3, 'ครูผู้สอน': 4, 'ครูพี่เลี้ยง': 5
@@ -104,7 +105,9 @@ function fiscalYearsDesc_() {
 }
 
 function validPersonnel_(u) {
-  return !!u && clean_(u.status) === 'active' && EVAL_ALLOWED_PERSONNEL.indexOf(clean_(u.role)) !== -1;
+  return !!u && clean_(u.status) === 'active' &&
+    EVAL_ALLOWED_PERSONNEL.indexOf(clean_(u.role)) !== -1 &&
+    clean_(u.position) !== EVAL_EXEMPT_POSITION;
 }
 
 function validCommittee_(u) {
@@ -222,7 +225,7 @@ function assignmentYear_(v) {
 function assignmentPersonnel_(v) {
   var id = parseInt(v, 10) || 0;
   var u = getRec_('users', CFG.USER_HEADERS, 'id', id);
-  if (!validPersonnel_(u)) throw new ApiError_('ไม่พบครู/บุคลากรที่ระบุ (ต้อง active)');
+  if (!validPersonnel_(u)) throw new ApiError_('ไม่พบครู/บุคลากรที่ระบุ (ต้อง active และไม่ใช่ตำแหน่งผู้อำนวยการ)');
   return u;
 }
 

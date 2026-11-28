@@ -184,6 +184,36 @@ hr { border-color: var(--pa-border); opacity: 1; }
   box-shadow: 0 10px 30px var(--pa-accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
+/* ---------- login: centered professional card ---------- */
+.login-page { min-height: 100vh; display: flex; flex-direction: column; }
+.login-main {
+  flex: 1 1 auto; display: flex; align-items: center; justify-content: center;
+  padding: 1rem;
+}
+.login-card { width: 100%; max-width: 34rem; }
+.login-brand .logo-mark { display: flex; width: 48px; height: 48px; margin-inline: auto; }
+.login-card .form-label { color: var(--pa-muted-fg); }
+.login-card .form-control, .login-card .input-group-text { padding-top: .4rem; padding-bottom: .4rem; }
+.login-help {
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--pa-border);
+  border-radius: .9rem;
+  padding: .6rem .8rem;
+}
+.login-help-title { color: #fff; font-weight: 600; margin-bottom: .5rem; }
+.login-help dt { color: var(--pa-muted-fg); font-weight: 600; }
+.login-help dd { margin-bottom: .35rem; }
+.login-help code {
+  color: #86efac; background: rgba(34, 197, 94, 0.12);
+  padding: .05rem .35rem; border-radius: .35rem;
+}
+.role-chips { text-align: center; }
+@media (max-width: 575.98px) {
+  .login-main { padding: 1rem; }
+  .login-card { max-width: 100%; }
+  .login-help dt, .login-help dd { padding-left: 0; padding-right: 0; }
+}
+
 /* ---------- motion safety ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

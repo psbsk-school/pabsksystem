@@ -2167,7 +2167,7 @@ async function renderComp3Assign() {
             '<td><input class="form-check-input c3a-check" type="checkbox"></td>' +
             '<td class="text-nowrap">' + esc(p.name) + '</td>' +
             '<td>' + c3ProgressBadge_(pg) + '</td>' +
-            Array.prototype.map.call({ length: 10 }, function (_, i) { return i + 1; }).map(function (item) {
+            Array.from({ length: 10 }, function (_, i) { return i + 1; }).map(function (item) {
               return '<td>' + assigned(item) + '</td>';
             }).join('') +
             '<td><button type="button" class="btn btn-sm btn-primary c3a-one" data-uid="' + p.id + '">บันทึกข้อที่ติ๊ก</button></td>' +
@@ -2187,7 +2187,7 @@ async function renderComp3Assign() {
         '</div>' +
         '<div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0 align-middle" id="c3aTable">' +
           '<thead><tr><th></th><th>ผู้รับการประเมิน</th><th>สถานะ</th>' +
-          Array.prototype.map.call({ length: 10 }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') +
+          Array.from({ length: 10 }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') +
           '<th>เพิ่ม</th></tr></thead>' +
           '<tbody>' + (rows || '<tr><td colspan="14" class="text-center text-white-50 py-4">ไม่มีรายชื่อที่ผู้นี้มีสิทธิ์ประเมินข้อที่เลือก (ตรวจสังกัดในหน้าบุคลากร)</td></tr>') + '</tbody></table></div>' +
         '<p class="small text-white-50 mt-2">กลุ่ม A (สายชั้น): 1, 4, 6, 7, 8, 9, 10 · กลุ่ม B (กลุ่มงาน): 2, 3, 5 · ข้อ 10 ครู←รองผอ. (ไม่เช็กสายชั้น/กลุ่มงาน) · รองผอ. ทุกข้อ←ผอ.</p>';
@@ -2393,7 +2393,7 @@ async function renderComp3Desk() {
         '<td><input class="form-check-input c3d-check" type="checkbox"></td>' +
         '<td class="text-nowrap">' + esc(row.name) + '<div class="small text-white-50">' + esc(row.position || '-') + '</div></td>' +
         '<td>' + (row.kind === 'deputy' ? '<span class="badge text-bg-warning">รองผอ.</span>' : '<span class="badge text-bg-info">ครู</span>') + '</td>' +
-        Array.prototype.map.call({ length: 10 }, function (_, i) { return i + 1; }).map(function (item) {
+        Array.from({ length: 10 }, function (_, i) { return i + 1; }).map(function (item) {
           return '<td class="text-center"><div class="btn-group" role="group">' + radios(item) + '</div></td>';
         }).join('') +
         '<td class="text-nowrap">' + (sum.score10 !== null && sum.score10 !== undefined
@@ -2426,7 +2426,7 @@ async function renderComp3Desk() {
         '</div>' +
         '<form id="c3dForm"><div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0 align-middle">' +
           '<thead><tr><th></th><th>ผู้รับการประเมิน</th><th>ประเภท</th>' +
-          Array.prototype.map.call({ length: 10 }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') +
+          Array.from({ length: 10 }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') +
           '<th>สรุป /10</th><th></th></tr></thead>' +
           '<tbody>' + (trs || '<tr><td colspan="14" class="text-center text-white-50 py-4">ไม่มีรายชื่อที่ท่านได้รับแต่งตั้ง (ติดต่อ admin)</td></tr>') + '</tbody></table></div></form>' +
         '<div class="d-flex flex-wrap gap-2 mt-3">' +

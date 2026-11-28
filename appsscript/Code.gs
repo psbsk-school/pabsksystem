@@ -22,7 +22,7 @@ function handleAction_(action, b) {
   try {
     switch (action) {
       case 'health':
-        return ok_({ service: 'bskpa-api', version: '2026-11-28.12-phase2g', at: new Date().toISOString() });
+        return ok_({ service: 'bskpa-api', version: '2026-11-28.14-manage-roles', at: new Date().toISOString() });
 
       case 'files':
         return ok_({ files: listDriveFiles_() });
@@ -54,19 +54,19 @@ function handleAction_(action, b) {
 
       /* ---- personnel ---- */
       case 'userList':
-        requireAuth_(b, ['admin', 'staff', 'director', 'deputy']);
+        requireAuth_(b, ['admin', 'staff']);
         return apiUserList_(b);
       case 'userGet':
         requireAuth_(b, ['admin', 'staff']);
         return apiUserGet_(b);
       case 'userSave': {
-        const actor = requireAuth_(b, ['admin']);
+        const actor = requireAuth_(b, ['admin', 'staff']);
         const res = apiUserSave_(b, actor);
         audit_('userSave', actor, 'บันทึกบุคลากร #' + clean_(b.id));
         return res;
       }
       case 'userDelete': {
-        const actor = requireAuth_(b, ['admin']);
+        const actor = requireAuth_(b, ['admin', 'staff']);
         const res = apiUserDelete_(b, actor);
         audit_('userDelete', actor, 'ลบบุคลากร #' + clean_(b.id));
         return res;
@@ -74,19 +74,19 @@ function handleAction_(action, b) {
 
       /* ---- committee ---- */
       case 'committeeList':
-        requireAuth_(b, ['admin', 'staff', 'director', 'deputy']);
+        requireAuth_(b, ['admin', 'staff']);
         return apiCommitteeList_(b);
       case 'committeeGet':
         requireAuth_(b, ['admin', 'staff']);
         return apiCommitteeGet_(b);
       case 'committeeSave': {
-        const actor = requireAuth_(b, ['admin']);
+        const actor = requireAuth_(b, ['admin', 'staff']);
         const res = apiCommitteeSave_(b, actor);
         audit_('committeeSave', actor, 'บันทึกกรรมการ #' + clean_(b.id));
         return res;
       }
       case 'committeeDelete': {
-        const actor = requireAuth_(b, ['admin']);
+        const actor = requireAuth_(b, ['admin', 'staff']);
         const res = apiCommitteeDelete_(b, actor);
         audit_('committeeDelete', actor, 'ลบกรรมการ #' + clean_(b.id));
         return res;

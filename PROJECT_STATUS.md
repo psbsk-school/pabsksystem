@@ -51,7 +51,7 @@
 
 ## 6. เมทริกซ์สิทธิ์ (สรุป)
 - admin: ทุกอย่าง.
-- staff: directory, tracking, progress, settings, pa3/sum3/summary/promotion reports, comp2/comp3 overviews (อ่าน), **แต่งตั้งทั้ง 4 หน้า (assign_committees, assign_comp2, assign_comp3)** + assign_report. ทำไม่ได้: CRUD บุคลากร/กรรมการ, ปีงบ, fiscal, import, delete, reset รหัส, ให้คะแนน (comp2.php/comp3.php/evaluate.php บล็อก).
+- staff: directory, tracking, progress, settings, pa3/sum3/summary/promotion reports, comp2/comp3 overviews (อ่าน), **แต่งตั้งทั้ง 4 หน้า (assign_committees, assign_comp2, assign_comp3)** + assign_report. **ปรับสิทธิ์ใน Apps Script (ไม่ใช่กติกา PHP เดิม): staff ได้ CRUD บุคลากร/กรรมการเท่า admin** (ทุก action ถูก audit). ทำไม่ได้: ปีงบ, fiscal, import, reset รหัส, ให้คะแนน (comp2.php/comp3.php/evaluate.php บล็อก).
 - teacher/deputy: ส่ง PA, ดูผล (ตามสวิตช์), profile, comp2/comp3 desk (เฉพาะที่ได้รับแต่งตั้ง + ตรงกติกา).
 - director: profile, comp2/comp3 desk (ตามสิทธิ์), dashboard.
 - committee: dashboard งานที่ได้รับมอบหมาย + evaluate (ต้องถูกแต่งตั้ง + รอบเปิด).

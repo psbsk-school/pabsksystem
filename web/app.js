@@ -97,7 +97,7 @@ async function api(action, payload) {
   });
   const data = await res.json();
   if (!data.ok) {
-    if (data.code === 401 || data.code === 403) {
+    if (data.code === 401) {
       clearSession();
       if (location.hash !== '#/login') location.hash = '#/login';
     }
@@ -150,8 +150,6 @@ function navGroups() {
       { href: '#/dashboard', label: 'หน้าหลัก', icon: 'home' }
     ] },
     { label: 'บริหาร', items: [
-      canManage && { href: '#/personnel', label: 'บุคลากร', icon: 'users' },
-      canManage && { href: '#/committees', label: 'กรรมการ', icon: 'clipboard' },
       isAdmin && { href: '#/fiscal', label: 'ปีงบ', icon: 'calendar' },
       canTrack && { href: '#/pa-tracking', label: 'ติดตาม PA', icon: 'chart' },
       canTrack && { href: '#/assign', label: 'แต่งตั้งกรรมการ', icon: 'userCheck' },
@@ -159,6 +157,10 @@ function navGroups() {
       canTrack && { href: '#/comp2-overview', label: 'ภาพรวม อป.2', icon: 'layers' },
       canTrack && { href: '#/comp3-assign', label: 'แต่งตั้ง อป.3', icon: 'layers' },
       canTrack && { href: '#/comp3-overview', label: 'ภาพรวม อป.3', icon: 'layers' }
+    ].filter(Boolean) },
+    { label: 'จัดการข้อมูล', items: [
+      canManage && { href: '#/personnel', label: 'บุคลากร', icon: 'users' },
+      canManage && { href: '#/committees', label: 'กรรมการ', icon: 'clipboard' }
     ].filter(Boolean) },
     { label: 'รายงาน', items: [
       canTrack && { href: '#/pa3-report', label: 'PA 3', icon: 'file' },
@@ -522,7 +524,7 @@ async function renderAudit() {
 async function renderDashboard() {
   layout('หน้าหลัก', '<div id="dash">กำลังโหลด…</div>');
   const box = document.getElementById('dash');
-  const canManage = ['admin', 'staff', 'director', 'deputy'].indexOf(user.role) !== -1;
+  const canManage = ['admin', 'staff'].indexOf(user.role) !== -1;
   const canTrack = ['admin', 'staff'].indexOf(user.role) !== -1;
   const canSubmit = ['teacher', 'deputy'].indexOf(user.role) !== -1;
   const isCommittee = user.role === 'committee';
@@ -3922,13 +3924,21 @@ async function route() {
       }
       return await renderAudit();
     }
-    if (page === 'personnel') {
-      if (!parts[1]) return await renderPersonnel();
-      if (parts[2] === 'edit') return await renderPersonnelForm(parts[1]);
-    }
-    if (page === 'committees') {
-      if (!parts[1]) return await renderCommittees();
-      if (parts[2] === 'edit') return await renderCommitteeForm(parts[1]);
+    if (page === 'personnel' || page === 'committees') {
+      if (['admin', 'staff'].indexOf(user.role) === -1) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะ admin / เจ้าหน้าที่ที่จัดการข้อมูลบุคลากรและกรรมการได้</div>');
+        return;
+      }
+      if (parts[1] === 'new') {
+        return await (page === 'personnel' ? renderPersonnelForm('new') : renderCommitteeForm('new'));
+      }
+      if (page === 'personnel') {
+        if (!parts[1]) return await renderPersonnel();
+        if (parts[2] === 'edit') return await renderPersonnelForm(parts[1]);
+      } else {
+        if (!parts[1]) return await renderCommittees();
+        if (parts[2] === 'edit') return await renderCommitteeForm(parts[1]);
+      }
     }
     if (page === 'fiscal') {
       if (user.role !== 'admin') {

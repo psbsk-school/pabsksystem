@@ -22,7 +22,7 @@ function handleAction_(action, b) {
   try {
     switch (action) {
       case 'health':
-        return ok_({ service: 'bskpa-api', version: '2026-11-28.9-phase2d', at: new Date().toISOString() });
+        return ok_({ service: 'bskpa-api', version: '2026-11-28.10-phase2e', at: new Date().toISOString() });
 
       case 'files':
         return ok_({ files: listDriveFiles_() });
@@ -164,6 +164,11 @@ function handleAction_(action, b) {
         return apiComp3Overview_(b);
       case 'comp3MyResult':
         return apiComp3MyResult_(b, requireAuth_(b, ['teacher', 'deputy']));
+
+      /* ---- Phase 2E: รายงาน (read-only) ---- */
+      case 'reportData':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiReportData_(b);
 
       /* ---- admin diagnostics ---- */
       case 'adminCounts':

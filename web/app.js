@@ -136,7 +136,16 @@ function navbar() {
               '<li class="nav-item"><a class="nav-link" href="#/comp2-assign">แต่งตั้ง อป.2</a></li>' +
               '<li class="nav-item"><a class="nav-link" href="#/comp2-overview">ภาพรวม อป.2</a></li>' +
               '<li class="nav-item"><a class="nav-link" href="#/comp3-assign">แต่งตั้ง อป.3</a></li>' +
-              '<li class="nav-item"><a class="nav-link" href="#/comp3-overview">ภาพรวม อป.3</a></li>' : '') +
+              '<li class="nav-item"><a class="nav-link" href="#/comp3-overview">ภาพรวม อป.3</a></li>' +
+              '<li class="nav-item dropdown"><a class="nav-link dropdown-toggle" href="#" role="button" ' +
+                'data-bs-toggle="dropdown">รายงาน</a><ul class="dropdown-menu dropdown-menu-dark">' +
+                '<li><a class="dropdown-item" href="#/pa3-report">PA 3</a></li>' +
+                '<li><a class="dropdown-item" href="#/sum3-report">SUM3</a></li>' +
+                '<li><a class="dropdown-item" href="#/summary-3comp">สรุป 3 องค์</a></li>' +
+                '<li><a class="dropdown-item" href="#/promotion-report">เลื่อนขั้น</a></li>' +
+                '<li><a class="dropdown-item" href="#/assign-report">สถานะแต่งตั้ง</a></li>' +
+                '</ul></li>' +
+              (user.role === 'staff' ? '<li class="nav-item"><a class="nav-link" href="#/progress">ติดตาม Progress</a></li>' : '') : '') +
             (canSubmit ? '<li class="nav-item"><a class="nav-link" href="#/pa">ส่ง PA</a></li>' +
               '<li class="nav-item"><a class="nav-link" href="#/results">ผลประเมิน</a></li>' : '') +
             (canC2Score ? '<li class="nav-item"><a class="nav-link" href="#/comp2">ให้คะแนน อป.2</a></li>' : '') +
@@ -2532,6 +2541,916 @@ function c3ResultCard_(c3) {
     '</div></div>';
 }
 
+/* ---------- Phase 2E: รายงาน (read-only) ---------- */
+const RP_PEOPLE_ROLES = ['teacher', 'deputy', 'director'];
+const RP_THAI_MONTHS = ['', 'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+  'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+const RP_THAI_DIGITS = ['๐', '๑', '๒', '๓', '๔', '๕', '๖', '๗', '๘', '๙'];
+const RP_SEC = ['', '๑. ด้านการจัดการเรียนรู้', '๒. ด้านการส่งเสริมและสนับสนุนการจัดการเรียนรู้',
+  '๓. ด้านการพัฒนาตนเองและพัฒนาวิชาชีพ'];
+let rpState = { year: 0, round: 1, uid: 0, all: false, sig: true, tabs: {} };
+let rpCache = null;
+
+function rpThNum(v) {
+  return String(v === null || v === undefined ? '' : v).replace(/[0-9]/g, function (d) {
+    return RP_THAI_DIGITS[Number(d)];
+  });
+}
+
+function rpFmt(v, thai) {
+  if (v === null || v === undefined || v === '') return '';
+  let s = Number(v).toFixed(2).replace(/\.?0+$/, '');
+  if (s === '' || s === '-') s = '0';
+  return thai ? rpThNum(s) : s;
+}
+
+function rpDate(v, thai) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ''));
+  if (!m) return null;
+  const day = thai ? rpThNum(Number(m[3])) : String(Number(m[3]));
+  const year = thai ? rpThNum(Number(m[1]) + 543) : String(Number(m[1]) + 543);
+  return [day, RP_THAI_MONTHS[Number(m[2])] || '', year];
+}
+
+function rpDateFromDate(dt, thai) {
+  const pad = function (n) { return String(n).padStart(2, '0'); };
+  return rpDate(dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()), thai);
+}
+
+function rpFill(v, min) {
+  return '<span class="doc-inline-fill"' + (min ? ' style="min-width:' + min + 'px"' : '') + '>' +
+    esc(v === null || v === undefined ? '' : v) + '</span>';
+}
+
+function rpLine(parts) {
+  return '<div class="doc-line">' + parts.map(function (p) {
+    return '<span>' + p[0] + '</span>' + p[1];
+  }).join('') + '</div>';
+}
+
+function rpBox(on) { return '<span class="doc-cbx">' + (on ? '✓' : '') + '</span>'; }
+
+function rpPeople(roles) {
+  const list = (rpCache && rpCache.people) || [];
+  return !roles ? list : list.filter(function (p) { return roles.indexOf(p.role) !== -1; });
+}
+
+function rpPageSize(kind) {
+  let el = document.getElementById('report-page-size');
+  if (!el) {
+    el = document.createElement('style');
+    el.id = 'report-page-size';
+    document.head.appendChild(el);
+  }
+  el.textContent = kind === 'portrait'
+    ? '@page { size: A4 portrait; margin: 15mm 16mm; }'
+    : '@page { size: A4 landscape; margin: 10mm; }';
+}
+
+async function rpLoad() {
+  if (rpCache) return rpCache;
+  const payload = { round: rpState.round };
+  if (rpState.year) payload.year = rpState.year;
+  const r = await api('reportData', payload);
+  rpCache = r;
+  if (!rpState.year && r.year) rpState.year = r.year.id;
+  return r;
+}
+
+function rpToolbar(opts) {
+  opts = opts || {};
+  const data = rpCache || {};
+  const years = (data.years || []).map(function (y) {
+    return '<option value="' + y.id + '"' + (rpState.year === y.id ? ' selected' : '') + '>' +
+      esc(y.year_name) + (y.is_active ? ' (active)' : '') + '</option>';
+  }).join('');
+  let h = '<div class="glass-card card mb-3 no-print"><div class="card-body p-3">' +
+    '<div class="row g-2 align-items-end">' +
+      '<div class="col-md-2"><label class="form-label small mb-0">ปีงบประมาณ</label>' +
+        '<select class="form-select form-select-sm" data-rp-year>' + years + '</select></div>';
+  if (opts.round) {
+    h += '<div class="col-md-2"><label class="form-label small mb-0">รอบ</label>' +
+      '<select class="form-select form-select-sm" data-rp-round>' +
+      '<option value="1"' + (rpState.round === 1 ? ' selected' : '') + '>รอบที่ 1</option>' +
+      '<option value="2"' + (rpState.round === 2 ? ' selected' : '') + '>รอบที่ 2</option>' +
+      '</select></div>';
+  }
+  if (opts.person) {
+    const list = rpPeople(opts.roles || RP_PEOPLE_ROLES).map(function (p) {
+      return '<option value="' + p.id + '"' + (rpState.uid === p.id ? ' selected' : '') + '>' +
+        esc(p.name + ' (' + (p.position || '-') + ')') + '</option>';
+    }).join('');
+    h += '<div class="col-md-4"><label class="form-label small mb-0">ผู้รับการประเมิน</label>' +
+      '<select class="form-select form-select-sm" data-rp-user><option value="">— เลือก —</option>' +
+      list + '</select></div>';
+  }
+  h += '<div class="col d-flex flex-wrap gap-2 align-items-end">';
+  if (opts.sig) {
+    h += '<label class="form-check-label small mb-2"><input type="checkbox" class="form-check-input" data-rp-sig' +
+      (rpState.sig ? ' checked' : '') + '> ' + esc(opts.sig) + '</label>';
+  }
+  if (opts.all) h += '<button class="btn btn-sm btn-warning" data-rp-all>พิมพ์ทั้งหมด</button>';
+  if (rpState.all || rpState.uid) {
+    h += '<button class="btn btn-sm btn-secondary" data-rp-back>← กลับภาพรวม</button>';
+  }
+  h += '<button class="btn btn-sm btn-outline-light" data-rp-print>🖨️ พิมพ์หน้านี้</button>';
+  h += '</div></div></div></div>';
+  return h;
+}
+
+function rpBindToolbar(rerender) {
+  const year = document.querySelector('[data-rp-year]');
+  if (year) year.addEventListener('change', function (e) {
+    rpState.year = parseInt(e.target.value, 10) || 0;
+    rpState.uid = 0; rpState.all = false; rpCache = null; rerender();
+  });
+  const round = document.querySelector('[data-rp-round]');
+  if (round) round.addEventListener('change', function (e) {
+    rpState.round = parseInt(e.target.value, 10) === 2 ? 2 : 1; rerender();
+  });
+  const person = document.querySelector('[data-rp-user]');
+  if (person) person.addEventListener('change', function (e) {
+    rpState.uid = parseInt(e.target.value, 10) || 0;
+    rpState.all = false; rerender();
+  });
+  const sig = document.querySelector('[data-rp-sig]');
+  if (sig) sig.addEventListener('change', function (e) { rpState.sig = !!e.target.checked; rerender(); });
+  const all = document.querySelector('[data-rp-all]');
+  if (all) all.addEventListener('click', function () { rpState.all = true; rpState.uid = 0; rerender(); });
+  const back = document.querySelector('[data-rp-back]');
+  if (back) back.addEventListener('click', function () { rpState.all = false; rpState.uid = 0; rerender(); });
+  const print = document.querySelector('[data-rp-print]');
+  if (print) print.addEventListener('click', function () { window.print(); });
+}
+
+function rpTabs(items, active) {
+  let h = '<ul class="nav nav-tabs no-print mb-3">';
+  items.forEach(function (it, i) {
+    h += '<li class="nav-item"><button class="nav-link ' + (i === active ? 'active' : '') +
+      '" data-rptab="' + i + '" type="button">' + esc(it.label) + '</button></li>';
+  });
+  return h + '</ul>';
+}
+
+function rpBindTabs(key) {
+  document.querySelectorAll('[data-rptab]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const i = parseInt(btn.dataset.rptab, 10) || 0;
+      rpState.tabs[key] = i;
+      document.querySelectorAll('[data-rptab]').forEach(function (b) {
+        b.classList.toggle('active', b === btn);
+      });
+      document.querySelectorAll('[data-rppanel]').forEach(function (p) {
+        p.classList.toggle('active', parseInt(p.dataset.rppanel, 10) === i);
+      });
+    });
+  });
+}
+
+function rpStatCard(label, value, cls) {
+  return '<div class="col-md-3"><div class="glass-card card shadow-sm ' + (cls || '') + '">' +
+    '<div class="card-body text-center py-2"><small class="text-muted">' + esc(label) + '</small>' +
+    '<div class="fs-5 fw-bold">' + esc(value) + '</div></div></div></div>';
+}
+
+function rpBar(a, b) {
+  const pct = b ? Math.round(a / b * 100) : 0;
+  const cls = pct === 100 ? 'bg-success' : (pct >= 50 ? 'bg-info' : 'bg-warning');
+  return '<div class="progress" style="height:18px;min-width:120px"><div class="progress-bar ' + cls +
+    '" style="width:' + pct + '%">' + pct + '%</div></div>';
+}
+
+/* ---- PA 3 ---- */
+function rpPa3Sig(e, label, center) {
+  const d = e ? rpDate(e.evaluated_at, false) : null;
+  const name = e ? e.committee_name : '';
+  const img = rpState.sig && e && e.signature_path
+    ? '<img class="doc-sig" data-sig="' + esc(sigId(e.signature_path)) + '" alt="">'
+    : '<div class="doc-space"></div>';
+  return '<div' + (center ? ' class="doc-center"' : '') + '>' + img +
+    '<div>(ลงชื่อ)' + '......................................' + esc(label) + '</div>' +
+    '<div>(' + esc(name || '........................................') + ')</div>' +
+    '<div>วันที่ ' + esc(d ? d[0] : '..') + ' เดือน ' + esc(d ? d[1] : '..........') +
+      ' พ.ศ. ' + esc(d ? d[2] : '......') + '</div></div>';
+}
+
+function rpPa3Sheet(p, data, brk) {
+  const isExec = ['ผู้อำนวยการ', 'รองผู้อำนวยการ'].indexOf(p.position) !== -1;
+  const code = isExec ? 'PA 3/บส' : 'PA 3/ส';
+  const evs = (p.evals || []).slice(0, 3);
+  const wlFail = evs.length > 0 && evs.some(function (e) { return e.workload_pass !== 1; });
+  const wlPass = evs.length > 0 && !wlFail;
+  const allPass = evs.length > 0 && evs.every(function (e) {
+    return e.workload_pass === 1 && e.score !== null && e.score >= 70;
+  });
+  const ds = rpDate(data.year.start_date, false) || ['', '', ''];
+  const de = rpDate(data.year.end_date, false) || ['', '', ''];
+  const school = data.settings.school_name || '';
+  const aff = data.settings.affiliation || '';
+  const c1 = function (i) { return evs[i] ? rpFmt(evs[i].part1_score) : ''; };
+  const c2 = function (i) { return evs[i] ? rpFmt(evs[i].part2_score) : ''; };
+  const ct = function (i) { return evs[i] ? rpFmt(evs[i].score) : ''; };
+  const salary = p.salary_amount === null ? '' : rpFmt(p.salary_amount);
+  const rank = p.salary_rank === 'ครูผู้ช่วย' ? p.salary_rank : String(p.salary_rank || '').replace(/^คศ\./, '');
+  let h = '<div class="doc-sheet' + (brk ? ' doc-break' : '') + '">' +
+    '<div class="doc-right">' + code + '</div>' +
+    '<div class="doc-right"><span class="doc-box">สำหรับกรรมการประเมิน PA</span></div>' +
+    '<p class="doc-center doc-b mb-0">แบบสรุปผลการประเมินการพัฒนางานตามข้อตกลง (PA)</p>';
+  h += isExec
+    ? '<p class="doc-center doc-b mb-0">สำหรับข้าราชการครูและบุคลากรทางการศึกษา</p>' +
+      '<p class="doc-center doc-b mb-0">ตำแหน่งผู้บริหารสถานศึกษา (ทุกสังกัด)</p>'
+    : '<p class="doc-center doc-b mb-0">สำหรับข้าราชการครูและบุคลากรทางการศึกษา ตำแหน่งครู</p>' +
+      '<p class="doc-center doc-b mb-0">(ทุกสังกัด)</p>';
+  h += '<p class="doc-center">ประจำปีงบประมาณ พ.ศ. ' + rpFill(data.year.year_name, 120) + '</p>' +
+    '<p class="doc-center">(ระหว่างวันที่ ' + rpFill(ds[0], 32) + 'เดือน ' + rpFill(ds[1], 90) +
+      'พ.ศ. ' + rpFill(ds[2], 48) + 'ถึงวันที่ ' + rpFill(de[0], 32) + 'เดือน ' + rpFill(de[1], 90) +
+      'พ.ศ. ' + rpFill(de[2], 48) + ')</p>' +
+    '<p class="doc-b mb-1">ข้อมูลผู้รับการประเมิน</p>';
+  h += isExec
+    ? rpLine([['ชื่อ', rpFill(p.first_name)], ['นามสกุล', rpFill(p.last_name)], ['ตำแหน่ง', rpFill(p.position)]]) +
+      rpLine([['วิทยฐานะ', rpFill(p.academic_standing)], ['สถานศึกษา', rpFill(school)], ['สังกัด', rpFill(aff)]])
+    : rpLine([['ชื่อ', rpFill(p.first_name)], ['นามสกุล', rpFill(p.last_name)],
+        ['ตำแหน่งครู วิทยฐานะ', rpFill(p.academic_standing)]]) +
+      rpLine([['สถานศึกษา', rpFill(school)], ['สังกัด', rpFill(aff)]]);
+  h += rpLine([['รับเงินเดือนในอันดับ' + (p.salary_rank === 'ครูผู้ช่วย' ? '' : ' คศ.'), rpFill(rank)],
+    ['อัตราเงินเดือน', rpFill(salary)], ['บาท', '']]) +
+    '<p><span class="doc-b">ภาระงาน</span>' + rpBox(wlPass) + ' เป็นไปตามที่ ก.ค.ศ. กำหนด' +
+      rpBox(wlFail) + ' ไม่เป็นไปตามที่ ก.ค.ศ. กำหนด</p>' +
+    '<p class="doc-b mb-1">ผลการประเมิน</p>' +
+    '<table class="doc-table"><tr><th style="width:34%">การประเมินข้อตกลง<br>ในการพัฒนางาน</th>' +
+      '<th style="width:12%">คะแนนเต็ม</th><th style="width:11%">คนที่ 1</th>' +
+      '<th style="width:11%">คนที่ 2</th><th style="width:11%">คนที่ 3</th><th>หมายเหตุ</th></tr>' +
+      '<tr><td class="doc-left">ส่วนที่ 1 ข้อตกลงในการพัฒนางาน<br>ตามมาตรฐานตำแหน่ง</td><td>60</td>' +
+      '<td>' + c1(0) + '</td><td>' + c1(1) + '</td><td>' + c1(2) + '</td>' +
+      '<td rowspan="3" class="doc-f14">เกณฑ์ผ่านต้องได้คะแนน<br>จากกรรมการแต่ละคน<br>ไม่ต่ำกว่าร้อยละ 70</td></tr>' +
+      '<tr><td class="doc-left">ส่วนที่ 2 ข้อตกลงในการพัฒนางาน<br>ที่เสนอเป็นประเด็นท้าทายในการพัฒนา<br>' +
+      (isExec ? 'คุณภาพผู้เรียน ครู และสถานศึกษา' : 'ผลลัพธ์การเรียนรู้ของผู้เรียน') +
+      '</td><td>40</td><td>' + c2(0) + '</td><td>' + c2(1) + '</td><td>' + c2(2) + '</td></tr>' +
+      '<tr><td class="doc-b">รวม</td><td></td><td class="doc-b">' + ct(0) + '</td>' +
+      '<td class="doc-b">' + ct(1) + '</td><td class="doc-b">' + ct(2) + '</td></tr></table>' +
+    '<p><span class="doc-b">สรุปผลการประเมินทั้ง 2 ส่วน จากกรรมการ 3 คน</span>' +
+      rpBox(evs.length > 0 && allPass) + ' ผ่านเกณฑ์' +
+      rpBox(evs.length > 0 && !allPass) + ' ไม่ผ่านเกณฑ์</p>' +
+    '<div class="doc-center mt-3">' + rpPa3Sig(evs[0], 'ประธานกรรมการผู้ประเมิน', true) + '</div>' +
+    '<div class="row mt-3"><div class="col-6">' + rpPa3Sig(evs[1], 'กรรมการผู้ประเมิน', false) + '</div>' +
+    '<div class="col-6">' + rpPa3Sig(evs[2], 'กรรมการผู้ประเมิน', false) + '</div></div></div>';
+  return h;
+}
+
+async function renderPa3Report() {
+  const data = await rpLoad();
+  rpPageSize('portrait');
+  const people = rpPeople(RP_PEOPLE_ROLES);
+  let h = rpToolbar({ round: true, all: true, sig: 'พิมพ์ลายเซ็นกรรมการ' });
+  if (rpState.uid || rpState.all) {
+    const targets = people.filter(function (p) {
+      return rpState.uid ? p.id === rpState.uid : p.evd >= 3;
+    });
+    if (!targets.length) {
+      h += '<div class="alert alert-info">ไม่มีผู้ที่ประเมินครบ 3 คนตามเงื่อนไขนี้</div>';
+    } else {
+      targets.forEach(function (p, i) { h += rpPa3Sheet(p, data, i < targets.length - 1); });
+    }
+  } else {
+    let stat = { total: people.length, full: 0, partial: 0, none: 0, tFull: 0, tPart: 0, eFull: 0, ePart: 0 };
+    people.forEach(function (p) {
+      const exec = ['ผู้อำนวยการ', 'รองผู้อำนวยการ'].indexOf(p.position) !== -1;
+      if (p.evd >= 3) { stat.full++; stat[exec ? 'eFull' : 'tFull']++; }
+      else if (p.evd > 0) { stat.partial++; stat[exec ? 'ePart' : 'tPart']++; }
+      else stat.none++;
+    });
+    h += '<div class="row g-2 mb-3">' +
+      rpStatCard('บุคลากรทั้งหมด (รอบ ' + rpState.round + ')', stat.total) +
+      rpStatCard('ประเมินครบ 3 คน', stat.full, 'border-success') +
+      rpStatCard('ประเมินบางส่วน (1–2)', stat.partial, 'border-warning') +
+      rpStatCard('ยังไม่ประเมิน', stat.none, 'border-danger') + '</div>' +
+      '<div class="row g-2 mb-3"><div class="col-md-6"><div class="glass-card card">' +
+      '<div class="card-body text-center py-2"><small class="text-muted">สายครู (PA 3/ส): ครบ ' +
+      stat.tFull + ' · บางส่วน ' + stat.tPart + '</small></div></div></div>' +
+      '<div class="col-md-6"><div class="glass-card card"><div class="card-body text-center py-2">' +
+      '<small class="text-muted">สายผู้บริหาร (PA 3/บส): ครบ ' + stat.eFull + ' · บางส่วน ' +
+      stat.ePart + '</small></div></div></div></div>';
+    const map = {};
+    people.forEach(function (p) {
+      const k = p.subject_group || '__empty';
+      if (!map[k]) map[k] = [];
+      map[k].push(p);
+    });
+    const order = (data.subjects || []).concat(['__empty']);
+    Object.keys(map).forEach(function (k) { if (order.indexOf(k) === -1) order.push(k); });
+    const groups = order.filter(function (k) { return map[k] && map[k].length; }).map(function (k) {
+      return { key: k, label: k === '__empty' ? 'ไม่ระบุกลุ่ม' : k, people: map[k] };
+    });
+    groups.unshift({ key: 'all', label: 'ภาพรวม', people: people });
+    h += rpTabs(groups, rpState.tabs.pa3 || 0);
+    groups.forEach(function (g, gi) {
+      let rows;
+      if (gi === 0) {
+        rows = '<p class="text-muted">ปีงบ ' + esc(data.year.year_name) + ' · รอบที่ ' + rpState.round +
+          ' — เลือก tab กลุ่มสาระเพื่อดูรายคน หรือกดปุ่มพรีวิวเมื่อประเมินครบ 3 คนแล้ว</p>';
+      } else {
+        rows = '<div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0 align-middle">' +
+          '<thead><tr><th>ที่</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>แต่งตั้ง</th><th>ประเมินแล้ว</th>' +
+          '<th>สถานะ</th><th class="no-print text-end">เอกสาร</th></tr></thead><tbody>';
+        g.people.forEach(function (p, i) {
+          const badge = p.evd >= 3 ? '<span class="badge bg-success">ครบ 3 คน</span>'
+            : (p.evd > 0 ? '<span class="badge bg-warning text-dark">บางส่วน</span>'
+              : '<span class="badge bg-secondary">ยังไม่ประเมิน</span>');
+          const btn = p.evd >= 3
+            ? '<button class="btn btn-sm btn-primary" data-rp-open="' + p.id + '">ดูตัวอย่าง PA 3</button>'
+            : '<button class="btn btn-sm btn-outline-secondary" disabled title="' +
+              esc(p.submission ? 'ประเมินแล้ว ' + p.evd + '/3 คน' : 'ยังไม่ส่ง PA') +
+              '">ดูตัวอย่าง PA 3</button>';
+          rows += '<tr><td>' + (i + 1) + '</td><td>' + esc(p.name) + '</td><td>' + esc(p.position || '-') +
+            '</td><td>' + p.asg + '/3</td><td>' + p.evd + '/3</td><td>' + badge +
+            '</td><td class="no-print text-end">' + btn + '</td></tr>';
+        });
+        rows += '</tbody></table></div>';
+      }
+      h += '<div class="report-tab-panel' + (gi === (rpState.tabs.pa3 || 0) ? ' active' : '') +
+        '" data-rppanel="' + gi + '"><div class="glass-card card mb-3"><div class="card-body">' +
+        rows + '</div></div></div>';
+    });
+  }
+  layout('แบบสรุป PA 3/ส – PA 3/บส', h);
+  rpBindToolbar(renderPa3Report);
+  rpBindTabs('pa3');
+  document.querySelectorAll('[data-rp-open]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      rpState.uid = parseInt(btn.dataset.rpOpen, 10) || 0;
+      rpState.all = false; renderPa3Report();
+    });
+  });
+  if (rpState.sig) await hydrateSignatures(app);
+}
+
+/* ---- SUM3 ---- */
+function rpSum3Sheet(p, data, brk) {
+  const s = p.sum3 || {};
+  const lv = s.level || '';
+  const name = data.director ? data.director.name : '';
+  let h = '<div class="doc-sheet' + (brk ? ' doc-break' : '') + '">' +
+    '<p class="doc-center doc-b mb-0">แบบประเมินผลการปฏิบัติงานของข้าราชการครูและบุคลากรทางการศึกษา</p>' +
+    '<p class="doc-center doc-b mb-0">ตำแหน่ง..........วิทยฐานะ.....................</p>' +
+    '<p class="doc-center doc-b doc-f18 mb-0">(ทุกสังกัด)</p>' +
+    '<p class="doc-b mb-1">ส่วนที่ ๑ : ข้อมูลของผู้ขอรับการประเมิน</p>' +
+    '<p class="mb-1">รอบการประเมิน</p>' +
+    '<p class="mb-1">&nbsp;&nbsp;' + rpBox(rpState.round === 1) + ' ครั้งที่ ๑ ( ๑ ตุลาคม ......... - ๓๑ มีนาคม ......... )</p>' +
+    '<p class="mb-1">&nbsp;&nbsp;' + rpBox(rpState.round === 2) + ' ครั้งที่ ๒ ( ๑ เมษายน ......... - ๓๐ กันยายน ......... )</p>' +
+    rpLine([['ชื่อผู้รับการประเมิน', rpFill(p.name)]]) +
+    rpLine([['ตำแหน่ง', rpFill('')], ['เงินเดือน', rpFill('')]]) +
+    rpLine([['สถานศึกษา', rpFill('')], ['สังกัด', rpFill('')]]) +
+    rpLine([['สอนระดับชั้น', rpFill('')], ['วิชา', rpFill('')]]) +
+    rpLine([['ชั่วโมงการสอน', rpFill('', 80)], ['ชั่วโมง/สัปดาห์', '']]) +
+    '<p class="mb-1">จำนวนวันลาในรอบการประเมิน ' + rpFill('', 80) + 'วัน ประกอบด้วย</p>' +
+    '<p class="mb-1">๑) ลาป่วย จำนวน ..... ครั้ง ..... วัน&nbsp;&nbsp;&nbsp;&nbsp;๒) ลากิจ จำนวน ..... ครั้ง ..... วัน</p>' +
+    '<p class="mb-1">๓) ลาอื่น ๆ (โปรดระบุ) .................... จำนวน ..... ครั้ง ..... วัน</p>' +
+    rpLine([['ชื่อผู้ประเมิน', rpFill('')], ['ตำแหน่ง', rpFill('')]]) +
+    '<p class="doc-b mb-1">คำชี้แจง</p>' +
+    '<p class="doc-justify mb-1">แบบสรุปการประเมินผลการปฏิบัติงานงานนี้มี ๓ หน้า ประกอบด้วย</p>' +
+    '<p class="doc-justify mb-0">&nbsp;ส่วนที่ ๑ : ข้อมูลของผู้รับการประเมิน เพื่อระบุรายละเอียดต่าง ๆ ที่เกี่ยวข้องกับตัวผู้รับการประเมิน</p>' +
+    '<p class="doc-justify mb-0">&nbsp;ส่วนที่ ๒ : สรุปผลการประเมิน ใช้เพื่อกรอกค่าคะแนนการประเมินในองค์ประกอบที่ ๑ การประเมินประสิทธิภาพและประสิทธิผล การปฏิบัติงานตามมาตรฐานตำแหน่ง องค์ประกอบที่ ๒ การประเมินการมีส่วนร่วมในการพัฒนาการศึกษา และองค์ประกอบที่ ๓ การประเมิน การปฏิบัติตนในการรักษาวินัย คุณธรรม จริยธรรม และจรรยาบรรณวิชาชีพ</p>' +
+    '<p class="doc-justify mb-0">&nbsp;&nbsp;- สำหรับคะแนนองค์ประกอบที่ ๑ ให้นำมาจากแบบประเมินองค์ประกอบที่ ๑ โดยนำคะแนนจากระดับความสำเร็จในการพัฒนางาน ตามมาตรฐานตำแหน่ง และให้แนบท้ายแบบสรุปฉบับนี้</p>' +
+    '<p class="doc-justify mb-0">&nbsp;&nbsp;- สำหรับคะแนนองค์ประกอบที่ ๒ ให้นำมาจากแบบประเมินองค์ประกอบที่ ๒ โดยนำคะแนนจากระดับความสำเร็จการมีส่วนร่วม ในการพัฒนาการศึกษา และให้แนบท้ายแบบสรุปฉบับนี้</p>' +
+    '<p class="doc-justify mb-1">&nbsp;&nbsp;- สำหรับคะแนนองค์ประกอบที่ ๓ ให้นำมาจากแบบประเมินองค์ประกอบที่ ๓ โดยนำคะแนนจากการประเมินการปฏิบัติตน ในการรักษาวินัย คุณธรรม จริยธรรม และจรรยาบรรณวิชาชีพ และให้แนบท้ายแบบสรุปฉบับนี้</p>' +
+    '<p class="doc-justify mb-0">&nbsp;ส่วนที่๓ : ผลการประเมิน ผู้รับการประเมินลงนามรับรองการประเมินตนเอง และผู้บังคับบัญชาประเมินและลงความเห็นของการประเมิน</p>' +
+    '<p class="doc-justify mb-1">&nbsp;ส่วนที่ ๔ : การรับทราบผลการประเมิน ผู้บังคับบัญชาแจ้งผลการประเมินและผู้รับการประเมินลงนามรับทราบผลการประเมิน</p>' +
+    '<p class="doc-b mb-1">ส่วนที่ ๒ : สรุปผลการประเมิน</p>' +
+    '<table class="doc-table"><tr><th>องค์ประกอบการประเมิน</th><th>คะแนนเต็ม</th>' +
+      '<th>คะแนนประเมินตนเอง</th><th>คแนนประเมินของผู้บังคับบัญชา</th></tr>' +
+      '<tr><td class="doc-left">องค์ประกอบที่ ๑ การประเมินประสิทธิภาพและประสิทธิผล</td><td>80</td><td></td>' +
+      '<td>' + rpFmt(s.c1_80) + '</td></tr>' +
+      '<tr><td class="doc-left">องค์ประกอบที่ ๒ การประเมินการมีส่วนร่วมในการพัฒนาการศึกษา</td><td>10</td><td></td>' +
+      '<td>' + rpFmt(s.c2) + '</td></tr>' +
+      '<tr><td class="doc-left">องค์ประกอบที่ ๓ การประเมินการปฏิบัติตนในการรักษาวินัย คุณธรรม จริยธรรม และจรรยาบรรณวิชาชีพ</td>' +
+      '<td>10</td><td></td><td>' + rpFmt(s.c3) + '</td></tr>' +
+      '<tr><td class="doc-b">คะแนนรวม</td><td class="doc-b">100</td><td></td>' +
+      '<td class="doc-b">' + rpFmt(s.total) + '</td></tr></table>' +
+    '<p class="doc-b mb-1">ส่วนที่ ๓ : ผลการประเมิน</p>' +
+    '<p class="doc-b mb-0">๓.๑ ผลการประเมินตนเอง</p>' +
+    '<p class="mb-1">ข้าพเจ้าขอรับรองว่าได้ประเมินตนเองตรงตามความเป็นจริง</p>' +
+    '<p class="mb-0">(ลงชื่อ)......................................... ผู้รับการประเมิน</p>' +
+    '<p class="mb-0">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;( ........................................ )</p>' +
+    '<p class="mb-0">ตำแหน่ง....................................</p>' +
+    '<p class="mb-1">วันที่ .....................................</p>' +
+    '<p class="doc-b mb-0">๓.๒ ผลการประเมิน และความเห็นของผู้บังคับบัญชา</p>' +
+    '<p class="doc-b mb-0">๓.๒.๑ ผลการประเมิน มี ๕ ระดับ ดังนี้</p>' +
+    '<p class="mb-0">&nbsp;&nbsp;' + rpBox(lv === 'ดีเด่น') + ' ดีเด่น (ร้อยละ ๙๐.00 ขึ้นไป)</p>' +
+    '<p class="mb-0">&nbsp;&nbsp;' + rpBox(lv === 'ดีมาก') + ' ดีมาก (ร้อยละ ๘๐.๐๐ - ๘9.99)</p>' +
+    '<p class="mb-0">&nbsp;&nbsp;' + rpBox(lv === 'ดี') + ' ดี (ร้อยละ ๗๐.00 – ๗๙.๙๙)</p>' +
+    '<p class="mb-0">&nbsp;&nbsp;' + rpBox(lv === 'พอใช้') + ' พอใช้ (ร้อยละ 50.00 – ๖๙.๙๙)</p>' +
+    '<p class="mb-0">&nbsp;&nbsp;' + rpBox(lv === 'ปรับปรุง') + ' ปรับปรุง (ร้อยละ ๕๙.๙๙ ลงมา)</p>' +
+    '<p class="doc-b mb-0">๓.๒.๒ ความเห็นของผู้บังคับบัญชา</p>' +
+    '<p class="mb-0">……………………………………………………………………………………………………….</p>' +
+    '<p class="mb-1">……………………………………………………………………………………………………….</p>' +
+    '<p class="mb-0">(ลงชื่อ)................................ ผู้บังคับบัญชา</p>' +
+    '<p class="mb-0">&nbsp;&nbsp;(' + esc(name || '......................................') + ')</p>';
+  if (rpState.sig && data.director && data.director.signature_path) {
+    h += '<p class="mb-0"><img class="doc-sig" data-sig="' + esc(sigId(data.director.signature_path)) + '" alt=""></p>';
+  }
+  h += '<p class="mb-0">ตำแหน่ง.........................................</p>' +
+    '<p class="mb-1">วันที่...............................................</p>' +
+    '<p class="doc-b mb-1">ส่วนที่ ๔ : การรับทราบผลการประเมิน</p>' +
+    '<table class="doc-table"><tr><td>' +
+      '<p class="mb-0">ผู้รับการประเมิน ☐ ได้รับทราบผลการประเมินและความเห็นของผู้บังคับบัญชาแล้ว</p>' +
+      '<p class="mb-0">………………………………………</p>' +
+      '<p class="mb-0">(...........................................)</p>' +
+      '<p class="mb-0">ตำแหน่ง .............................................</p>' +
+      '<p class="mb-0">วันที่ ....................................................</p>' +
+    '</td></tr><tr><td>' +
+      '<p class="mb-0">ผู้รับการประเมิน ได้แจ้งผลการประเมินและผู้รับการประเมินได้ลงนามรับทราบแล้ว</p>' +
+      '<p class="mb-0">ผู้รับการประเมิน ได้แจ้งผลการประเมินเมื่อวันที่...........................................................แล้ว</p>' +
+      '<p class="mb-0">แต่ผู้รับการประเมินไม่ลงนามรับทราบ</p>' +
+      '<p class="mb-0">ลงชื่อ …………………………………………….</p>' +
+      '<p class="mb-0">(...........................................)</p>' +
+      '<p class="mb-0">ตำแหน่ง .............................................</p>' +
+      '<p class="mb-0">วันที่ ....................................................</p>' +
+      '<p class="mb-0">ลงชื่อ ……………………………………………. พยาน</p>' +
+      '<p class="mb-0">(...........................................)</p>' +
+      '<p class="mb-0">ตำแหน่ง .............................................</p>' +
+      '<p class="mb-0">วันที่ ....................................................</p>' +
+    '</td></tr></table></div>';
+  return h;
+}
+
+async function renderSum3Report() {
+  const data = await rpLoad();
+  rpPageSize('portrait');
+  const people = rpPeople(RP_PEOPLE_ROLES);
+  let h = rpToolbar({ round: true, person: true, all: true, sig: 'พิมพ์ลายเซ็น ผอ.' });
+  let targets = [];
+  if (rpState.uid) targets = people.filter(function (p) { return p.id === rpState.uid; });
+  else if (rpState.all) targets = people;
+  else if (people.length) targets = [people[0]]; // พฤติกรรมเดิม: ไม่เลือก → พิมพ์คนแรก
+  if (!targets.length) h += '<div class="alert alert-info">ยังไม่มีผู้รับการประเมินในปีงบนี้</div>';
+  targets.forEach(function (p, i) { h += rpSum3Sheet(p, data, i < targets.length - 1); });
+  layout('แบบประเมินผลการปฏิบัติงาน (SUM3)', h);
+  rpBindToolbar(renderSum3Report);
+  if (rpState.sig) await hydrateSignatures(app);
+}
+
+/* ---- สรุป 3 องค์ประกอบ (F3: จริง ๆ เป็น 4 หน้า) ---- */
+function rpCriteriaRows(list, levels, thai) {
+  let h = '', lastSec = '';
+  list.forEach(function (c) {
+    const sec = String(c.code || '').split('.')[0];
+    if (sec !== lastSec) {
+      lastSec = sec;
+      h += '<tr><td colspan="12" class="doc-b">' + esc(RP_SEC[Number(sec)] || '') + '</td></tr>';
+    }
+    const lv = levels[c.code] === undefined ? null : Number(levels[c.code]);
+    const pts = lv === null ? '' : rpFmt(lv / 4 * Number(c.max_points), thai);
+    h += '<tr><td class="doc-left">' + esc(c.code + ' ' + c.title) + '</td>' +
+      '<td class="doc-left doc-f14">' + esc((rpCache.criteria_details || {})[c.code] || '') + '</td>' +
+      '<td></td><td></td><td></td><td></td><td></td>';
+    for (let l = 1; l <= 4; l++) h += '<td>' + (lv === l ? '√' : '') + '</td>';
+    h += '<td>' + pts + '</td><td></td></tr>';
+  });
+  return h;
+}
+
+function rpF3Sheets(p, data, brk) {
+  const f3 = p.f3 || {};
+  const track = f3.is_exec ? 'executive' : 'teacher';
+  const crit1 = (data.criteria || []).filter(function (c) { return c.track === track && c.part === 1; });
+  const crit2 = (data.criteria || []).filter(function (c) { return c.track === track && c.part === 2; });
+  const stand = p.academic_standing || '';
+  const posLine = f3.is_exec ? 'ตำแหน่งผู้บริหารสถานศึกษา' : 'ตำแหน่งครู';
+  const school = data.settings.school_name || '';
+  const aff = data.settings.affiliation || '';
+  const rd = rpDate(data.year.start_date, true);
+  const start = rd ? new Date(Number(data.year.start_date.slice(0, 4)),
+    Number(data.year.start_date.slice(5, 7)) - 1, Number(data.year.start_date.slice(8, 10))) : null;
+  let rs = null, re = null;
+  if (start) {
+    if (rpState.round === 1) {
+      rs = rpDateFromDate(start, true);
+      re = rpDateFromDate(new Date(start.getFullYear(), start.getMonth() + 6, start.getDate() - 1), true);
+    } else {
+      rs = rpDateFromDate(new Date(start.getFullYear(), start.getMonth() + 6, start.getDate()), true);
+      re = rpDateFromDate(new Date(data.year.end_date.slice(0, 4),
+        Number(data.year.end_date.slice(5, 7)) - 1, Number(data.year.end_date.slice(8, 10))), true);
+    }
+  }
+  const dateText = rs ? ' ( ' + rs.join(' ') + ' - ' + re.join(' ') + ' )' : ' (..... - .....)';
+  const rdText = 'รอบการประเมิน ครั้งที่ ' + rpThNum(rpState.round) + dateText;
+  const head = '<p class="doc-center doc-b mb-0">' + esc(posLine) +
+    (f3.is_exec ? '' : ' วิทยฐานะ' + (stand ? esc(stand) : '........................')) + '</p>' +
+    '<p class="doc-center doc-b doc-f18 mb-0">(ทุกสังกัด)</p>' +
+    rpLine([['ชื่อผู้รับการประเมิน', rpFill(p.first_name)], ['ตำแหน่ง', rpFill(p.position)], ['สังกัด', rpFill(aff)]]) +
+    rpLine([['ชื่อผู้ประเมิน', rpFill(f3.chair_name || '')], ['ตำแหน่ง', rpFill('ประธานกรรมการ')], ['สังกัด', rpFill(aff)]]) +
+    '<p class="mb-1">' + rdText + '</p>';
+  const tail = '<p class="doc-center">*****************************************</p>';
+  const sheets = [];
+
+  // หน้า 1 — องค์ประกอบที่ 1
+  let s1 = '<div class="doc-sheet' + (brk ? ' doc-break' : '') + '">' +
+    '<p class="doc-center doc-b mb-0">แบบประเมินองค์ประกอบที่ ๑</p>' +
+    '<p class="doc-center doc-b mb-0">การประเมินประสิทธิภาพและประสิทธิผลการปฏิบัติงานตามมาตรฐานตำแหน่ง</p>' +
+    head +
+    '<p class="doc-b mb-1">ตอนที่ ๑ : ระดับความสำเร็จในการพัฒนางานตามมาตรฐานตำแหน่ง (๖๐ คะแนน)</p>' +
+    '<p class="doc-justify doc-f14 mb-1"><span class="doc-b">คำชี้แจง</span> การประเมินองค์ประกอบที่ ๑ ตอนที่ ๑ คะแนนรวม ๖๐ คะแนน มีด้วยกัน ๓ ด้าน ๑๕ ตัวชี้วัด ได้แก่ ด้านที่ ๑ ด้านการจัดการเรียนรู้ ๘ ตัวชี้วัด ด้านที่ ๒ ด้านการส่งเสริมและสนับสนุนการจัดการเรียนรู้ ๔ ตัวชี้วัด และด้านที่ ๓ ด้านการพัฒนาตนเองและพัฒนาวิชาชีพ ๓ ตัวชี้วัด โดยมีระดับการประเมินและเกณฑ์การให้คะแนน ดังนี้</p>' +
+    '<p class="doc-b doc-f14 mb-0">เกณฑ์การให้คะแนน</p>' +
+    '<p class="doc-f14 mb-1">ให้ผู้รับการประเมินประเมินตนเอง และให้ผู้บังคับบัญชาประเมิน โดยใช้เครื่องหมาย √ ในช่องระดับ และให้ใส่คะแนนในช่องคะแนน โดยกำหนดเกณฑ์การให้คะแนน ดังนี้</p>' +
+    '<p class="doc-f14 mb-0">๑) ระดับ ๑ หมายถึง ปฏิบัติได้ต่ำกว่าระดับการปฏิบัติที่คาดหวังมาก คิดเป็น ๑ คะแนน</p>' +
+    '<p class="doc-f14 mb-0">๒) ระดับ ๒ หมายถึง ปฏิบัติได้ต่ำกว่าระดับการปฏิบัติที่คาดหวัง คิดเป็น ๒ คะแนน</p>' +
+    '<p class="doc-f14 mb-0">๓) ระดับ ๓ หมายถึง ปฏิบัติได้ตามระดับการปฏิบัติที่คาดหวัง คิดเป็น ๓ คะแนน</p>' +
+    '<p class="doc-f14 mb-1">๔) ระดับ ๔ หมายถึง ปฏิบัติได้สูงกว่าระดับการปฏิบัติที่คาดหวัง คิดเป็น ๔ คะแนน</p>' +
+    '<p class="doc-f14 mb-1">โดยให้นำคะแนนรวมมาเป็นคะแนนระดับความสำเร็จในการพัฒนางานตามมาตรฐานตำแหน่งที่มีฐานเป็นคะแนนเต็ม ๖๐ คะแนน</p>' +
+    '<table class="doc-table"><tr><th rowspan="3" style="width:5%">การปฏิบัติงาน</th>' +
+      '<th rowspan="3" style="width:26%">รายละเอียด</th><th colspan="5">ผลการประเมินตนเอง</th>' +
+      '<th colspan="5">ผลการประเมินของผู้บังคับบัญชา</th><th rowspan="3" style="width:12%">ระดับคุณภาพ/เหตุผล</th></tr>' +
+      '<tr><th colspan="4">ระดับ</th><th rowspan="2">คะแนน</th><th colspan="4">ระดับ</th><th rowspan="2">คะแนน</th></tr>' +
+      '<tr><th>๑</th><th>๒</th><th>๓</th><th>๔</th><th>๑</th><th>๒</th><th>๓</th><th>๔</th></tr>' +
+      rpCriteriaRows(crit1, f3.levels || {}, true) +
+      '<tr><td colspan="2" class="doc-b">คะแนนรวม</td><td colspan="5"></td><td>' +
+      rpFmt(f3.part1, true) + '</td><td colspan="4"></td><td></td></tr></table>' +
+    '<p class="doc-b mb-1">ตอนที่ ๒ : ระดับความสำเร็จในการพัฒนางานที่เสนอเป็นประเด็นท้าทายในการพัฒนาผลลัพธ์การเรียนรู้ของผู้เรียน (๒๐ คะแนน)</p>' +
+    '<p class="doc-justify doc-f14 mb-1"><span class="doc-b">คำชี้แจง</span> การประเมินองค์ประกอบที่ ๑ ตอนที่ ๒ คะแนนรวม ๒๐ คะแนน ซึ่งมีรายการประเมิน ๒ รายการ รายการละ ๑๐ คะแนน โดยมีระดับการประเมินและเกณฑ์การให้คะแนน ดังนี้</p>' +
+    '<p class="doc-b doc-f14 mb-0">ระดับการประเมิน</p>' +
+    '<p class="mb-1">ให้ผู้รับการประเมินประเมินตนเอง และให้ผู้บังคับบัญชาประเมิน โดยใช้เครื่องหมาย √ ในช่องคะแนน</p>' +
+    '<p class="mb-0">๑) ระดับ ๑ หมายถึง ปฏิบัติได้ต่ำกว่าระดับการปฏิบัติที่คาดหวังมาก</p>' +
+    '<p class="mb-0">๒) ระดับ ๒ หมายถึง ปฏิบัติได้ต่ำกว่าระดับการปฏิบัติที่คาดหวัง</p>' +
+    '<p class="mb-0">๓) ระดับ ๓ หมายถึง ปฏิบัติได้ตามระดับการปฏิบัติที่คาดหวัง</p>' +
+    '<p class="mb-1">๔) ระดับ ๔ หมายถึง ปฏิบัติได้สูงกว่าระดับการปฏิบัติที่คาดหวัง</p>' +
+    '<p class="doc-b doc-f14 mb-0">เกณฑ์การให้คะแนน</p>' +
+    '<p class="doc-f14 mb-1">๑) การประเมินตอนที่ ๒ กำหนดให้มีเกณฑ์การให้คะแนนระดับคุณภาพ ๔ ระดับ คือ ระดับ ๔ ระดับ ๓ ระดับ ๒ และระดับ ๑ ในแต่ละระดับคุณภาพกำหนดค่าคะแนน ดังนี้</p>' +
+    '<table class="doc-table" style="width:70%"><tr><th>ระดับ</th><th>คะแนนเต็ม ๑๐</th><th>คะแนนเต็ม ๒๐</th></tr>' +
+    '<tr><td>๔</td><td>๑๐.๐๐</td><td>๒๐.๐๐</td></tr><tr><td>๓</td><td>๗.๕๐</td><td>๑๕.๐๐</td></tr>' +
+    '<tr><td>๒</td><td>๕.๐๐</td><td>๑๐.๐๐</td></tr><tr><td>๑</td><td>๒.๕๐</td><td>๕.๐๐</td></tr></table>' +
+    '<p class="doc-f14 mb-1">๒) ให้นำคะแนนรวมแปลงเป็นคะแนนระดับความสำเร็จในการพัฒนางานที่เสนอเป็นประเด็นท้าทายในการพัฒนาผลลัพธ์การเรียนรู้ของผู้เรียนที่มีฐานเป็นคะแนนเต็ม ๒๐ คะแนน ดังนี้</p>' +
+    '<table class="doc-table"><tr><th>รายการประเมิน</th><th colspan="5">ผลการประเมินตนเอง</th>' +
+      '<th colspan="5">ผลการประเมินของผู้บังคับบัญชา</th><th>ระดับคุณภาพ/เหตุผล</th></tr>' +
+      '<tr><th></th><th colspan="4">ระดับ</th><th>คะแนน</th><th colspan="4">ระดับ</th><th>คะแนน</th><th></th></tr>' +
+      '<tr><th></th><th>๑</th><th>๒</th><th>๓</th><th>๔</th><th></th><th>๑</th><th>๒</th><th>๓</th><th>๔</th><th></th><th></th></tr>';
+  crit2.forEach(function (c) {
+    const lv = (f3.levels || {})[c.code] === undefined ? null : Number((f3.levels || {})[c.code]);
+    const pts = lv === null ? '' : rpFmt(lv / 4 * Number(c.max_points), true);
+    s1 += '<tr><td class="doc-left">' + esc(c.code + ' ' + c.title) + '</td>' +
+      '<td></td><td></td><td></td><td></td><td></td>';
+    for (let l = 1; l <= 4; l++) s1 += '<td>' + (lv === l ? '√' : '') + '</td>';
+    s1 += '<td>' + pts + '</td><td></td></tr>';
+  });
+  s1 += '<tr><td class="doc-b">คะแนนรวม (ฐาน ๔๐)</td><td colspan="5"></td>' +
+    '<td class="doc-b" colspan="5">' + rpFmt(f3.part2, true) + '</td><td></td></tr>' +
+    '<tr><td class="doc-b">แปลงเป็นฐาน ๒๐</td><td colspan="5"></td>' +
+    '<td class="doc-b" colspan="5">' + rpFmt(f3.part2 === null ? null : Number(f3.part2) / 2, true) + '</td><td></td></tr></table>' +
+    '<p class="doc-b mb-1">สรุปคะแนนรวมแบบประเมินองค์ประกอบที่ ๑</p>' +
+    '<p class="doc-b mb-1">การประเมินประสิทธิภาพและประสิทธิผลการปฏิบัติงานตามมาตรฐานตำแหน่ง</p>' +
+    '<table class="doc-table"><tr><th>รายการประเมิน</th><th>คะแนนเต็ม</th>' +
+      '<th>คะแนนประเมินตนเอง</th><th>คะแนนประเมินของผู้บังคับบัญชา</th></tr>' +
+      '<tr><td class="doc-left">ตอนที่ ๑ ระดับความสำเร็จในการพัฒนางานตามมาตรฐานตำแหน่ง</td><td>๖๐</td><td></td>' +
+      '<td>' + rpFmt(f3.part1, true) + '</td></tr>' +
+      '<tr><td class="doc-left">ตอนที่ ๒ ระดับความสำเร็จในการพัฒนางานที่เสนอเป็นประเด็นท้าทายฯ</td><td>๒๐</td><td></td>' +
+      '<td>' + rpFmt(f3.part2 === null ? null : Number(f3.part2) / 2, true) + '</td></tr>' +
+      '<tr><td class="doc-b">คะแนนรวม</td><td class="doc-b">๘๐</td><td></td><td class="doc-b">' +
+      rpFmt(f3.c1_80, true) + '</td></tr></table>' + tail + '</div>';
+  sheets.push(s1);
+
+  // หน้า 2 — องค์ประกอบที่ 2
+  const c2 = p.c2 || {};
+  sheets.push('<div class="doc-sheet doc-break">' +
+    '<p class="doc-center doc-b mb-0">แบบประเมินองค์ประกอบที่ ๒</p>' +
+    '<p class="doc-center doc-b mb-0">การประเมินการมีส่วนร่วมในการพัฒนาการศึกษา</p>' + head +
+    '<p class="doc-b mb-1">ระดับความสำเร็จการมีส่วนร่วมในการพัฒนาการศึกษา (๑๐ คะแนน)</p>' +
+    '<p class="doc-justify doc-f14 mb-1"><span class="doc-b">คำชี้แจง</span> การประเมินระดับความสำเร็จการมีส่วนร่วมในการพัฒนาการศึกษา คะแนนรวม ๑๐ คะแนน โดยพิจารณาจากปริมาณงานที่ได้รับมอบหมายจากผู้บังคับบัญชาแล้วเสร็จ โดยมีระดับการประเมินและเกณฑ์การให้คะแนน ดังนี้</p>' +
+    '<p class="doc-b doc-f14 mb-0">ระดับการประเมิน</p>' +
+    '<p class="doc-f14 mb-0">ระดับ ๑ หมายถึง ปฏิบัติงานที่ผู้บังคับบัญชามอบหมายแล้วเสร็จ ร้อยละ ๑๙.๙๙ ลงมา</p>' +
+    '<p class="doc-f14 mb-0">ระดับ ๒ หมายถึง ปฏิบัติงานที่ผู้บังคับบัญชามอบหมายแล้วเสร็จ ร้อยละ ๒๐.๐๐ - ๓๙.๙๙</p>' +
+    '<p class="doc-f14 mb-0">ระดับ ๓ หมายถึง ปฏิบัติงานที่ผู้บังคับบัญชามอบหมายแล้วเสร็จ ร้อยละ ๔๐.๐๐ - ๕๙.๙๙</p>' +
+    '<p class="doc-f14 mb-0">ระดับ ๔ หมายถึง ปฏิบัติงานที่ผู้บังคับบัญชามอบหมายแล้วเสร็จ ร้อยละ ๖๐.๐๐ - ๗๙.๙๙</p>' +
+    '<p class="doc-f14 mb-1">ระดับ ๕ หมายถึง ปฏิบัติงานที่ผู้บังคับบัญชามอบหมายแล้วเสร็จ ร้อยละ ๘๐.๐๐ ขึ้นไป</p>' +
+    '<p class="doc-b doc-f14 mb-0">เกณฑ์การให้คะแนน</p>' +
+    '<p class="doc-f14 mb-1">ให้นำคะแนนรวมแปลงเป็นคะแนนประเมินการมีส่วนร่วมในการพัฒนาการศึกษาที่มีฐานเป็นคะแนนเต็ม ๑๐ คะแนน โดยกำหนดเกณฑ์การให้คะแนน ดังนี้</p>' +
+    '<table class="doc-table"><tr><th>รายการประเมิน</th><th>ผลการประเมินตนเอง</th>' +
+      '<th>ผลการประเมินของผู้บังคับบัญชา</th></tr>' +
+      '<tr><td class="doc-left">ตอนที่ ๑ (เต็ม ๖)</td><td></td><td>' + rpFmt(c2.part1, true) + '</td></tr>' +
+      '<tr><td class="doc-left">ตอนที่ ๒ (เต็ม ๔)</td><td></td><td>' + rpFmt(c2.part2, true) + '</td></tr>' +
+      '<tr><td class="doc-b">คะแนนรวม (เต็ม ๑๐)</td><td></td><td class="doc-b">' +
+      rpFmt(c2.final, true) + '</td></tr></table>' + tail + '</div>');
+
+  // หน้า 3 — องค์ประกอบที่ 3
+  const c3 = p.c3 || {};
+  let s3 = '<div class="doc-sheet doc-break">' +
+    '<p class="doc-center doc-b mb-0">แบบประเมินองค์ประกอบที่ ๓</p>' +
+    '<p class="doc-center doc-b doc-f12">การประเมินการปฏิบัติตนในการรักษาวินัย คุณธรรม จริยธรรม และจรรยาบรรณวิชาชีพ</p>' +
+    '<p class="doc-center doc-b mb-0">' + esc(posLine) + ' วิทยฐานะ' +
+      (stand ? esc(stand) : '........................') + '</p>' + head +
+    '<p class="doc-b mb-1">การประเมินการปฏิบัติตนในการรักษาวินัย คุณธรรม จริยธรรม และจรรยาบรรณวิชาชีพ (๑๐ คะแนน)</p>' +
+    '<p class="doc-justify doc-f14 mb-1"><span class="doc-b">คำชี้แจง</span> การประเมินการปฏิบัติตนในการรักษาวินัย คุณธรรม จริยธรรม และจรรยาบรรณวิชาชีพ มีรายการประเมิน ๑๐ รายการ โดยพิจารณาจากพฤติกรรมในการปฏิบัติตนในการรักษาวินัย คุณธรรม จริยธรรม และจรรยาบรรณวิชาชีพ โดยมีเกณฑ์การให้คะแนน ดังนี้</p>' +
+    '<p class="doc-f14 mb-0">๑) คะแนน ๑ หมายถึง ปฏิบัติได้ต่ำกว่าระดับที่คาดหวังมาก</p>' +
+    '<p class="doc-f14 mb-0">๒) คะแนน ๒ หมายถึง ปฏิบัติได้ต่ำกว่าระดับที่คาดหวัง</p>' +
+    '<p class="doc-f14 mb-0">๓) คะแนน ๓ หมายถึง ปฏิบัติได้ตามระดับที่คาดหวัง</p>' +
+    '<p class="doc-f14 mb-1">๔) คะแนน ๔ หมายถึง ปฏิบัติได้สูงกว่าระดับที่คาดหวัง</p>' +
+    '<p class="doc-f14 mb-1">โดยให้นำคะแนนรวมแปลงเป็นคะแนนประเมินการปฏิบัติตนในการรักษาวินัย คุณธรรม จริยธรรม และจรรยาบรรณวิชาชีพที่มีฐานเป็นคะแนนเต็ม ๑๐ คะแนน โดยกำหนดเกณฑ์การให้คะแนน ดังนี้</p>' +
+    '<table class="doc-table"><tr><th style="width:5%">ที่</th><th>รายการประเมิน</th>' +
+      '<th>ผลการประเมินตนเอง<br>(คะแนน)</th><th>ผลการประเมินของผู้บังคับบัญชา<br>(คะแนน)</th></tr>';
+  const ticks = c3.first_by_item || {};
+  for (let it = 1; it <= 10; it++) {
+    s3 += '<tr><td>' + rpThNum(it) + '</td>' +
+      '<td class="doc-left doc-f14">' + esc((data.c3_items || [])[it - 1] || '') + '</td><td></td>' +
+      '<td class="doc-b">' + rpFmt(ticks[it], true) + '</td></tr>';
+  }
+  s3 += '<tr><td colspan="2" class="doc-b">คะแนนรวม (ฐานเต็มตามจำนวนที่ให้)</td><td></td>' +
+    '<td class="doc-b">' + rpFmt(c3.total, true) + '</td></tr>' +
+    '<tr><td colspan="2" class="doc-b">แปลงเป็นฐาน ๑๐</td><td></td><td class="doc-b">' +
+    rpFmt(c3.score10, true) + '</td></tr></table>' + tail + '</div>';
+  sheets.push(s3);
+
+  // หน้า 4 — สรุปรวม
+  sheets.push('<div class="doc-sheet' + (brk ? ' doc-break' : '') + '">' +
+    '<p class="doc-center doc-b mb-0">สรุปคะแนนรวมแบบประเมินทั้ง ๓ องค์ประกอบ</p>' +
+    '<p class="doc-center doc-b mb-0">' + esc(posLine) + ' วิทยฐานะ' +
+      (stand ? esc(stand) : '........................') + '</p>' +
+    '<p class="doc-center doc-b doc-f18 mb-0">(ทุกสังกัด)</p>' +
+    rpLine([['ชื่อผู้รับการประเมิน', rpFill(p.first_name)], ['ตำแหน่ง', rpFill(p.position)], ['สังกัด', rpFill(aff)]]) +
+    '<p class="mb-1">ประจำปีงบประมาณ พ.ศ. ' + rpFill(data.year.year_name, 120) +
+      ' รอบการประเมิน ครั้งที่ ' + rpThNum(rpState.round) + '</p>' +
+    '<table class="doc-table"><tr><th>รายการประเมิน</th><th>คะแนนเต็ม</th>' +
+      '<th>คะแนนที่ได้ (ร้อยละ)</th><th>ระดับ</th></tr>' +
+      '<tr><td class="doc-left">องค์ประกอบที่ ๑ (เทียบ ๑๐๐ → ๘๐)</td><td>๘๐</td><td>' +
+      rpFmt(f3.c1_80, true) + '</td><td></td></tr>' +
+      '<tr><td class="doc-left">องค์ประกอบที่ ๒</td><td>๑๐</td><td>' + rpFmt(f3.c2, true) + '</td><td></td></tr>' +
+      '<tr><td class="doc-left">องค์ประกอบที่ ๓</td><td>๑๐</td><td>' + rpFmt(f3.c3, true) + '</td><td></td></tr>' +
+      '<tr><td class="doc-b">รวมทั้ง ๓ องค์ประกอบ</td><td class="doc-b">๑๐๐</td><td class="doc-b">' +
+      rpFmt(f3.total, true) + '</td><td class="doc-b">' + esc(f3.level || '') + '</td></tr></table>' +
+    '<p class="mb-1">ระดับผลการประเมิน ๕ ระดับ : ดีเด่น (ร้อยละ ๙๐ ขึ้นไป) · ดีมาก (ร้อยละ ๘๐ – ๘๙.๙๙) · ' +
+      'ดี (ร้อยละ ๗๐ – ๗๙.๙๙) · พอใช้ (ร้อยละ ๕๐ – ๖๙.๙๙) · ปรับปรุง (ต่ำกว่าร้อยละ ๕๐)</p>' + tail + '</div>');
+  return sheets.join('');
+}
+
+async function renderSummary3Report() {
+  const data = await rpLoad();
+  rpPageSize('portrait');
+  const people = rpPeople(RP_PEOPLE_ROLES);
+  let h = rpToolbar({ round: true, person: true, all: true });
+  let targets = [];
+  if (rpState.uid) targets = people.filter(function (p) { return p.id === rpState.uid; });
+  else if (rpState.all) targets = people;
+  if (!targets.length) {
+    h += '<div class="alert alert-info">กรุณาเลือกผู้รับการประเมิน หรือกด “พิมพ์ทั้งหมด”</div>';
+  } else {
+    targets.forEach(function (p, pi) { h += rpF3Sheets(p, data, pi < targets.length - 1); });
+  }
+  layout('สรุปคะแนน 3 องค์ประกอบ', h);
+  rpBindToolbar(renderSummary3Report);
+}
+
+/* ---- เลื่อนขั้น / เลื่อนเงินเดือน ---- */
+async function renderPromotionReport() {
+  const data = await rpLoad();
+  rpPageSize('landscape');
+  let rows = rpPeople(RP_PEOPLE_ROLES).map(function (p) {
+    return { p: p, v: p.promotion || {} };
+  });
+  const rank = { 'ดีเด่น': 0, 'ดีมาก': 1, 'ดี': 2, 'พอใช้': 3, 'ปรับปรุง': 4, 'ยังไม่ครบ': 99 };
+  rows.sort(function (a, b) {
+    const oa = rank[a.v.level] === undefined ? 99 : rank[a.v.level];
+    const ob = rank[b.v.level] === undefined ? 99 : rank[b.v.level];
+    if (oa !== ob) return oa - ob;
+    return (b.v.total === null || b.v.total === undefined ? -1 : b.v.total) -
+      (a.v.total === null || a.v.total === undefined ? -1 : a.v.total);
+  });
+  let h = rpToolbar({}) +
+    '<p class="small text-muted">สูตรราชการ: รวม 100 = องค์ 1 (PA เฉลี่ยรอบ 1–2 เทียบ 100→<strong>80</strong>) + องค์ 2 (<strong>10</strong>) + องค์ 3 (<strong>10</strong>) · ' +
+    'ระดับ: ดีเด่น ≥90 · ดีมาก 80–89.99 · ดี 70–79.99 · พอใช้ 50–69.99 · ต่ำกว่า = ปรับปรุง (ต้องครบ 3 องค์ประกอบจึงตัดสิน)</p>' +
+    '<div class="glass-card card screen-only-print-hide mb-3"><div class="table-responsive">' +
+    '<table class="table table-sm table-striped table-dark mb-0 align-middle"><thead><tr>' +
+    '<th>ที่</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>PA R1</th><th>PA R2</th><th>PA เฉลี่ย/100</th>' +
+    '<th>องค์ 1/80</th><th>องค์ 2/10</th><th>องค์ 3/10</th><th>รวม/100</th><th>ระดับ</th></tr></thead><tbody>';
+  rows.forEach(function (r, i) {
+    const v = r.v;
+    const badge = { 'ดีเด่น': 'bg-success', 'ดีมาก': 'bg-primary', 'ดี': 'bg-info text-dark',
+      'พอใช้': 'bg-warning text-dark', 'ปรับปรุง': 'bg-danger' }[v.level] || 'bg-secondary';
+    h += '<tr><td>' + (i + 1) + '</td><td>' + esc(r.p.name) + '</td><td>' + esc(r.p.position || '-') + '</td>' +
+      '<td>' + rpFmt(v.r1) + '</td><td>' + rpFmt(v.r2) + '</td><td>' + rpFmt(v.c1) + '</td>' +
+      '<td><strong>' + rpFmt(v.c1_80) + '</strong></td><td>' + rpFmt(v.c2) + '</td><td>' + rpFmt(v.c3) + '</td>' +
+      '<td><strong>' + rpFmt(v.total) + '</strong></td><td><span class="badge ' + badge + '">' +
+      esc(v.level) + '</span></td></tr>';
+  });
+  h += '</tbody></table></div></div>' +
+    '<div class="print-only"><h5 class="doc-center">สรุปผลการประเมินเพื่อเลื่อนเงินเดือน ปีงบ ' +
+    esc(data.year.year_name) + '</h5>' +
+    '<table class="table table-sm table-bordered"><thead><tr><th>ที่</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th>' +
+    '<th>องค์ 1/80</th><th>องค์ 2/10</th><th>องค์ 3/10</th><th>รวม/100</th><th>ระดับ</th>' +
+    '<th>ลงชื่อรับทราบ</th></tr></thead><tbody>';
+  rows.forEach(function (r, i) {
+    const v = r.v;
+    h += '<tr><td>' + (i + 1) + '</td><td>' + esc(r.p.name) + '</td><td>' + esc(r.p.position || '-') + '</td>' +
+      '<td>' + rpFmt(v.c1_80) + '</td><td>' + rpFmt(v.c2) + '</td><td>' + rpFmt(v.c3) + '</td>' +
+      '<td>' + rpFmt(v.total) + '</td><td>' + esc(v.level) + '</td><td></td></tr>';
+  });
+  h += '</tbody></table></div>';
+  layout('สรุปผลการประเมินเพื่อเลื่อนเงินเดือน', h);
+  rpBindToolbar(renderPromotionReport);
+}
+
+/* ---- สถานะการแต่งตั้งกรรมการ ---- */
+function rpAssignSection(title, keys, list, keyOf, people) {
+  const data = {};
+  keys.forEach(function (k) { data[k] = { total: 0, full: 0, missing: [] }; });
+  people.forEach(function (p) {
+    let ks = keyOf(p);
+    if (!Array.isArray(ks)) ks = [ks];
+    if (!ks.length) ks = ['__empty'];
+    const uniq = ks.filter(function (k, i) { return ks.indexOf(k) === i; });
+    uniq.forEach(function (k) {
+      if (!data[k]) return;
+      data[k].total++;
+      if (p.asg >= 3) data[k].full++;
+      else data[k].missing.push(p.name + ' (' + p.asg + '/3)');
+    });
+  });
+  let h = '<div class="glass-card card mb-3"><div class="card-header"><strong>' + esc(title) + '</strong></div>' +
+    '<div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0 align-middle">' +
+    '<thead><tr><th>กลุ่ม</th><th class="text-end">ทั้งหมด</th><th class="text-end">ครบ 3 คน</th>' +
+    '<th class="text-end">ยังไม่ครบ</th><th style="min-width:160px">% ครบ</th></tr></thead><tbody>';
+  keys.forEach(function (k) {
+    const v = data[k];
+    if (!v.total) return;
+    const miss = v.total - v.full;
+    h += '<tr><td>' + (k === '__empty' ? '<span class="text-muted">— ไม่ระบุ —</span>' : esc(k)) +
+      '</td><td class="text-end">' + v.total + '</td><td class="text-end text-success">' + v.full + '</td>' +
+      '<td class="text-end' + (miss ? ' text-danger fw-bold' : '') + '">' + miss + '</td>' +
+      '<td>' + rpBar(v.full, v.total) + '</td></tr>';
+    if (miss && v.missing.length) {
+      h += '<tr><td></td><td colspan="4" class="small text-muted">ค้าง: ' +
+        esc(v.missing.join(' · ')) + '</td></tr>';
+    }
+  });
+  return h + '</tbody></table></div></div>';
+}
+
+async function renderAssignReport() {
+  const data = await rpLoad();
+  rpPageSize('landscape');
+  const people = rpPeople();
+  let stat = { total: people.length, full: 0, partial: 0, none: 0 };
+  const missing = [];
+  people.forEach(function (p) {
+    if (p.asg >= 3) stat.full++;
+    else if (p.asg > 0) stat.partial++;
+    else stat.none++;
+    if (p.asg < 3) missing.push(p);
+  });
+  const keysFor = function (arr, fallback) {
+    return function (p) {
+      const v = fallback(p);
+      return Array.isArray(v) && v.length ? v : ['__empty'];
+    };
+  };
+  const subKeys = (data.subjects || []).concat(['__empty']);
+  const gradeKeys = (data.grades || []).concat(['__empty']);
+  const standKeys = (data.standings || []).concat(['__empty']);
+  const tabs = [
+    { label: 'กลุ่มสาระ', html: rpAssignSection('แยกตามกลุ่มสาระ', subKeys, people,
+      keysFor(subKeys, function (p) {
+        const v = p.subject_group || '__empty';
+        return subKeys.indexOf(v) === -1 ? '__empty' : v;
+      })) },
+    { label: 'สายชั้น', html: rpAssignSection('แยกตามสายชั้น (1 คนนับทุกสายชั้นที่เป็น)', gradeKeys, people,
+      keysFor(gradeKeys, function (p) {
+        return (p.grade_level || []).filter(function (g) { return gradeKeys.indexOf(g) !== -1; });
+      })) },
+    { label: 'วิทยฐานะ', html: rpAssignSection('แยกตามวิทยฐานะ', standKeys, people,
+      keysFor(standKeys, function (p) {
+        const v = p.academic_standing || '__empty';
+        return standKeys.indexOf(v) === -1 ? '__empty' : v;
+      })) }
+  ];
+  let h = rpToolbar({}) + '<div class="row g-2 mb-3">' +
+    rpStatCard('บุคลากรทั้งหมด', stat.total) +
+    rpStatCard('ครบ 3 คน', stat.full, 'border-success') +
+    rpStatCard('มีบางส่วน (1–2)', stat.partial, 'border-warning') +
+    rpStatCard('ยังไม่แต่งตั้งเลย', stat.none, 'border-danger') + '</div>' +
+    rpTabs(tabs, rpState.tabs.assign || 0);
+  tabs.forEach(function (t, i) {
+    h += '<div class="report-tab-panel' + (i === (rpState.tabs.assign || 0) ? ' active' : '') +
+      '" data-rppanel="' + i + '">' + t.html + '</div>';
+  });
+  h += '<div class="glass-card card"><div class="card-header bg-danger text-white"><strong>รายชื่อที่ยังแต่งตั้งไม่ครบ (' +
+    missing.length + ' คน)</strong></div><div class="table-responsive">' +
+    '<table class="table table-sm table-striped table-dark mb-0"><thead><tr><th>ที่</th><th>ชื่อ-สกุล</th>' +
+    '<th>มีแล้ว</th><th class="no-print"></th></tr></thead><tbody>';
+  if (!missing.length) {
+    h += '<tr><td colspan="4" class="text-center text-success py-3">✔ แต่งตั้งครบทุกคนแล้ว</td></tr>';
+  }
+  missing.forEach(function (p, i) {
+    h += '<tr><td>' + (i + 1) + '</td><td>' + esc(p.name) + '</td><td>' + p.asg + '/3</td>' +
+      '<td class="no-print"><button class="btn btn-sm btn-outline-primary" data-rp-goto="' + p.id +
+      '">ไปแต่งตั้ง</button></td></tr>';
+  });
+  h += '</tbody></table></div></div>';
+  layout('รายงานสถานะแต่งตั้งกรรมการประเมิน', h);
+  rpBindToolbar(renderAssignReport);
+  rpBindTabs('assign');
+  document.querySelectorAll('[data-rp-goto]').forEach(function (btn) {
+    btn.addEventListener('click', function () { location.hash = '#/assign'; });
+  });
+}
+
+/* ---- ติดตามความคืบหน้า 3 องค์ประกอบ (staff) ---- */
+async function renderProgressReport() {
+  const data = await rpLoad();
+  rpPageSize('landscape');
+  const all = rpPeople();
+  const c1rows = all.filter(function (p) { return !!p.submission; });
+  const c2rows = all.filter(function (p) { return p.role === 'teacher' || p.role === 'deputy'; });
+  const c3rows = c2rows;
+  const c1r1 = c1rows.filter(function (p) { return p.r1.count >= 3; }).length;
+  const c1r2 = c1rows.filter(function (p) { return p.r2.count >= 3; }).length;
+  const c2done = c2rows.filter(function (p) { return p.c2 && p.c2.final !== null; }).length;
+  const c3done = c3rows.filter(function (p) { return p.c3 && p.c3.items_done >= 10; }).length;
+  let h = rpToolbar({}) + '<div class="row g-2 mb-3 no-print">' +
+    '<div class="col-md-4"><div class="glass-card card"><div class="card-body text-center py-2">' +
+    '<small class="text-muted">องค์ประกอบที่ 1 (ครบ 3 คน/รอบ)</small><div>R1 <strong>' + c1r1 + '/' + c1rows.length +
+    '</strong> · R2 <strong>' + c1r2 + '/' + c1rows.length + '</strong></div></div></div></div>' +
+    '<div class="col-md-4"><div class="glass-card card"><div class="card-body text-center py-2">' +
+    '<small class="text-muted">องค์ประกอบที่ 2 (เทียบคะแนนได้)</small><div class="fs-5 fw-bold">' + c2done +
+    ' <small class="text-muted">/ ' + c2rows.length + '</small></div></div></div></div>' +
+    '<div class="col-md-4"><div class="glass-card card"><div class="card-body text-center py-2">' +
+    '<small class="text-muted">องค์ประกอบที่ 3 (ครบ 10 ข้อ)</small><div class="fs-5 fw-bold">' + c3done +
+    ' <small class="text-muted">/ ' + c3rows.length + '</small></div></div></div></div></div>';
+  const tabs = [
+    { label: 'องค์ประกอบที่ 1 (' + c1rows.length + ')', html: rpProgressC1(c1rows) },
+    { label: 'องค์ประกอบที่ 2 (' + c2rows.length + ')', html: rpProgressC2(c2rows) },
+    { label: 'องค์ประกอบที่ 3 (' + c3rows.length + ')', html: rpProgressC3(c3rows) }
+  ];
+  h += rpTabs(tabs, rpState.tabs.progress || 0) + '<div class="screen-only-print-hide">';
+  tabs.forEach(function (t, i) {
+    h += '<div class="report-tab-panel' + (i === (rpState.tabs.progress || 0) ? ' active' : '') +
+      '" data-rppanel="' + i + '">' + t.html + '</div>';
+  });
+  h += '</div><div class="print-only"><h5 class="doc-center">ติดตามการประเมินทั้ง 3 องค์ประกอบ ปีงบ ' +
+    esc(data.year.year_name) + '</h5>' +
+    '<h6 class="mt-3">องค์ประกอบที่ 1 (' + (c1r1 + c1r2) + ' รอบที่ครบ / ' + (c1rows.length * 2) + ' รอบทั้งหมด)</h6>' +
+    rpProgressPrint(c1rows, function (p) {
+      return '<td>' + p.r1.count + '/3</td><td>' + p.r2.count + '/3</td>';
+    }, ['รอบ 1', 'รอบ 2']) +
+    '<h6 class="mt-3">องค์ประกอบที่ 2 (เทียบได้ ' + c2done + '/' + c2rows.length + ' คน)</h6>' +
+    rpProgressPrint(c2rows, function (p) {
+      const c = p.c2 || {};
+      return '<td>' + rpFmt(c.part1) + '</td><td>' + rpFmt(c.part2) + '</td><td>' + rpFmt(c.final) + '</td>';
+    }, ['ตอนที่ 1', 'ตอนที่ 2', 'เทียบได้']) +
+    '<h6 class="mt-3">องค์ประกอบที่ 3 (ครบ 10 ข้อ ' + c3done + '/' + c3rows.length + ' คน)</h6>' +
+    rpProgressPrint(c3rows, function (p) {
+      const c = p.c3 || {};
+      return '<td>' + (c.items_done || 0) + '/10</td><td>' + rpFmt(c.score10) + '</td>';
+    }, ['ข้อที่มีคะแนน', 'ฐาน 10']) + '</div>';
+  layout('ติดตามการประเมินทั้ง 3 องค์ประกอบ', h);
+  rpBindToolbar(renderProgressReport);
+  rpBindTabs('progress');
+}
+
+function rpProgressC1(rows) {
+  let h = '<div class="glass-card card"><div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0 align-middle">' +
+    '<thead><tr><th>ที่</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>รอบ 1 (3 คน)</th><th>รอบ 2 (3 คน)</th></tr></thead><tbody>';
+  rows.forEach(function (p, i) {
+    const b = function (n) {
+      return n >= 3 ? '<span class="badge bg-success">ครบ 3</span>'
+        : '<span class="badge bg-warning text-dark">' + n + '/3</span>';
+    };
+    h += '<tr><td>' + (i + 1) + '</td><td>' + esc(p.name) + '</td><td>' + esc(p.position || '-') + '</td>' +
+      '<td>' + b(p.r1.count) + '</td><td>' + b(p.r2.count) + '</td></tr>';
+  });
+  return h + '</tbody></table></div></div>';
+}
+
+function rpProgressC2(rows) {
+  let h = '<div class="glass-card card"><div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0 align-middle">' +
+    '<thead><tr><th>ที่</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>ตอนที่ 1</th><th>ตอนที่ 2</th><th>เทียบได้</th></tr></thead><tbody>';
+  rows.forEach(function (p, i) {
+    const c = p.c2 || {};
+    h += '<tr><td>' + (i + 1) + '</td><td>' + esc(p.name) + '</td><td>' + esc(p.position || '-') + '</td>' +
+      '<td>' + rpFmt(c.part1) + '</td><td>' + rpFmt(c.part2) + '</td><td><strong>' +
+      rpFmt(c.final) + '</strong></td></tr>';
+  });
+  return h + '</tbody></table></div></div>';
+}
+
+function rpProgressC3(rows) {
+  let h = '<div class="glass-card card"><div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0 align-middle">' +
+    '<thead><tr><th>ที่</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>ข้อที่มีคะแนน</th><th>ฐาน 10</th>' +
+    '<th>ความคืบหน้า</th></tr></thead><tbody>';
+  rows.forEach(function (p, i) {
+    const c = p.c3 || {};
+    h += '<tr><td>' + (i + 1) + '</td><td>' + esc(p.name) + '</td><td>' + esc(p.position || '-') + '</td>' +
+      '<td>' + (c.items_done || 0) + '/10</td><td><strong>' + rpFmt(c.score10) + '</strong></td><td>' +
+      rpBar(c.items_done || 0, 10) + '</td></tr>';
+  });
+  return h + '</tbody></table></div></div>';
+}
+
+function rpProgressPrint(rows, cells, heads) {
+  let h = '<table class="table table-sm table-bordered mb-1"><thead><tr><th>ที่</th><th>ชื่อ-สกุล</th>';
+  heads.forEach(function (x) { h += '<th>' + esc(x) + '</th>'; });
+  h += '</tr></thead><tbody>';
+  rows.forEach(function (p, i) {
+    h += '<tr><td>' + (i + 1) + '</td><td>' + esc(p.name) + '</td>' + cells(p) + '</tr>';
+  });
+  return h + '</tbody></table>';
+}
+
 /* ---------- router ---------- */
 async function route() {
   const parts = (location.hash || '#/login').replace(/^#\/?/, '').split('/');
@@ -2623,6 +3542,24 @@ async function route() {
         return;
       }
       return await renderResults();
+    }
+    if (['pa3-report', 'sum3-report', 'summary-3comp', 'promotion-report', 'assign-report'].indexOf(page) !== -1) {
+      if (['admin', 'staff'].indexOf(user.role) === -1) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะ admin/เจ้าหน้าที่ที่ดูรายงานได้</div>');
+        return;
+      }
+      return await ({
+        'pa3-report': renderPa3Report, 'sum3-report': renderSum3Report,
+        'summary-3comp': renderSummary3Report, 'promotion-report': renderPromotionReport,
+        'assign-report': renderAssignReport
+      })[page]();
+    }
+    if (page === 'progress') {
+      if (user.role !== 'staff') {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะเจ้าหน้าที่ที่ติดตามความคืบหน้าได้</div>');
+        return;
+      }
+      return await renderProgressReport();
     }
     if (page === 'committee') {
       if (user.role !== 'committee') {

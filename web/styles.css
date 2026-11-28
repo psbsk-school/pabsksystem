@@ -25,10 +25,66 @@
   .table-responsive { font-size: .9rem; }
 }
 
+/* ---------- Phase 2E: ฟอร์มราชการ / รายงาน ---------- */
+.doc-sheet {
+  background: #fff; color: #000;
+  font-family: 'TH SarabunPSK', 'TH Sarabun New', 'Sarabun', sans-serif;
+  font-size: 16pt; line-height: 1.4;
+  box-sizing: border-box; padding: 15mm 16mm; margin: 0 auto 1rem;
+  width: 210mm; min-height: 297mm;
+  box-shadow: 0 12px 40px rgba(0,0,0,.35);
+}
+.doc-sheet .doc-center { text-align: center; }
+.doc-sheet .doc-right { text-align: right; }
+.doc-sheet .doc-b { font-weight: bold; }
+.doc-sheet .doc-f18 { font-size: 18pt; }
+.doc-sheet .doc-f16 { font-size: 16pt; }
+.doc-sheet .doc-f14 { font-size: 14pt; }
+.doc-sheet .doc-f12 { font-size: 12pt; }
+.doc-sheet .doc-justify { text-align: justify; }
+.doc-sheet .doc-box {
+  display: inline-block; border: 1px solid #000; padding: 1pt 10pt; font-size: 15pt;
+}
+.doc-sheet .doc-line { display: flex; align-items: flex-end; gap: 2pt; margin: 1pt 0; }
+.doc-sheet .doc-fill {
+  flex: 1 1 auto; border-bottom: 1px dotted #000; min-height: 1em; padding: 0 4pt;
+}
+.doc-sheet .doc-inline-fill {
+  display: inline-block; border-bottom: 1px dotted #000; min-height: 1em;
+  padding: 0 4pt; vertical-align: baseline;
+}
+.doc-sheet .doc-cbx {
+  display: inline-block; width: 15pt; height: 15pt; line-height: 13pt;
+  border: 1.6pt solid #000; text-align: center; font-size: 13pt; vertical-align: -1pt;
+  margin: 0 4pt;
+}
+.doc-sheet table.doc-table { width: 100%; border-collapse: collapse; margin: 6pt 0; }
+.doc-sheet table.doc-table th,
+.doc-sheet table.doc-table td {
+  border: 1px solid #000; padding: 2pt 5pt; color: #000; vertical-align: middle;
+  text-align: center; font-size: 15pt;
+}
+.doc-sheet table.doc-table td.doc-left { text-align: left; }
+.doc-sheet img.doc-sig { max-height: 52pt; max-width: 140pt; }
+.doc-sheet .doc-space { height: 52pt; }
+.doc-sheet .doc-break { break-after: page; page-break-after: always; }
+.report-tab-panel { display: none; }
+.report-tab-panel.active { display: block; }
+.print-only { display: none; }
+
 @media print {
   .no-print { display: none !important; }
   body { background: #fff !important; }
   .glass-card, .card, table, .badge { color: #111 !important; }
   .table, .table-striped > tbody > tr:nth-of-type(odd) { --bs-table-bg: #fff !important; }
+  .report-tab-panel { display: block !important; }
+  .print-only { display: block !important; }
+  .screen-only-print-hide { display: none !important; }
+  .doc-sheet { box-shadow: none !important; margin: 0 !important; padding: 0 !important; }
+  .doc-sheet table.doc-table th, .doc-sheet table.doc-table td { font-size: 13pt; }
+  .doc-sheet .doc-f14 { font-size: 11pt; }
+  .doc-sheet .doc-f12 { font-size: 10pt; }
+  .doc-sheet img.doc-sig { max-height: 44pt; }
+  .doc-sheet .doc-space { height: 44pt; }
   @page { size: A4 landscape; margin: 10mm; }
 }

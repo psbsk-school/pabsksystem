@@ -55,6 +55,7 @@
 - teacher/deputy: ส่ง PA, ดูผล (ตามสวิตช์), profile, comp2/comp3 desk (เฉพาะที่ได้รับแต่งตั้ง + ตรงกติกา).
 - director: profile, comp2/comp3 desk (ตามสิทธิ์), dashboard.
 - committee: dashboard งานที่ได้รับมอบหมาย + evaluate (ต้องถูกแต่งตั้ง + รอบเปิด).
+- **PA tracking (admin + staff เท่านั้น)**: หน้าติดตามการส่ง PA มีช่องติ๊กเลือก — ลบลิงก์ได้รายคน / หลายคน / ทั้งปีที่กำลังดู (`paLinksDelete`, ลบแถว submission ทั้งแถวของปีนั้น + บันทึก audit; ไม่มีในบทบาทอื่น).
 
 ## 7. ปัญหาที่พบ + วิธีแก้
 1. **Thai ENUM mojibake ทั้งก้อน** (position/personnel_type + eval_criteria titles): สาเหตุรัน .sql ผ่าน mysql.exe บน Windows ไม่ใส่ charset → ถูกอ่านเป็น TIS-620. แก้: ALTER/seed ใหม่ผ่าน PHP PDO (utf8mb4) + ตรวจด้วย codepoint/bin2hex (ห้ามเชื่อตาเปล่า: terminal โชว์ mojibake ได้). **ป้องกัน: รัน SQL CLI ต้อง `--default-character-set=utf8mb4` เสมอ** (เขียนเตือนไว้หัวไฟล์ .sql แล้ว). ผลข้างเคียง: แถวเก่า 104 แถวถูก coerce เป็น '' → ตั้ง NULL ให้แล้ว ต้องกรอกใหม่.

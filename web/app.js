@@ -1184,14 +1184,17 @@ async function renderPaTracking() {
       return true;
     });
     const personRows = shown.map(function (r, i) {
-      return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.name) + '</td>' +
+      return '<tr><td class="no-print">' +
+          '<input class="form-check-input pa-track-check" type="checkbox" value="' + r.id + '"' +
+            (r.n > 0 ? '' : ' disabled title="ยังไม่มีลิงก์ให้ลบ"') + '></td>' +
+        '<td>' + (i + 1) + '</td><td>' + esc(r.name) + '</td>' +
         '<td>' + esc(r.position || '-') + '</td>' +
         '<td>' + linkCell(r.pa_agreement_link) + '</td>' +
         '<td>' + linkCell(r.report_1_link) + '</td>' +
         '<td>' + linkCell(r.report_2_link) + '</td>' +
         '<td><strong>' + r.n + '/3</strong></td>' +
         '<td class="small">' + esc(r.updated_at || '-') + '</td></tr>';
-    }).join('') || '<tr><td colspan="8" class="text-center text-white-50 py-4">— ไม่มีข้อมูลตามเงื่อนไข —</td></tr>';
+    }).join('') || '<tr><td colspan="9" class="text-center text-white-50 py-4">— ไม่มีข้อมูลตามเงื่อนไข —</td></tr>';
 
     const SUBJECTS = ['ภาษาไทย', 'คณิตศาสตร์', 'วิทยาศาสตร์และเทคโนโลยี', 'สังคมศึกษาฯ',
       'สุขศึกษาและพลศึกษา', 'ศิลปะ', 'การงานอาชีพ', 'ภาษาต่างประเทศ', 'ปฐมวัย', 'ผู้บริหาร'];
@@ -1236,7 +1239,15 @@ async function renderPaTracking() {
       '</ul>' +
       '<div class="tab-content">' +
         '<div class="tab-pane fade show active" id="m-person"><div class="glass-card card"><div class="card-body p-3 table-responsive">' +
+          '<div class="d-flex flex-wrap gap-2 align-items-center mb-3 no-print">' +
+            '<span class="small text-white-50 me-auto">ติ๊กเลือกคนในตาราง — ลบได้รายคน / หลายคน / ทั้งหมดในปี</span>' +
+            '<span class="badge text-bg-info" id="trSelBadge">เลือกแล้ว 0 ราย</span>' +
+            '<button class="btn btn-sm btn-outline-danger" id="trDelSel" type="button" disabled>🗑️ ลบที่เลือก</button>' +
+            '<button class="btn btn-sm btn-danger" id="trDelAll" type="button"' +
+              (rows.some(function (r) { return r.n > 0; }) ? '' : ' disabled') + '>🗑️ ลบทั้งหมดในปีนี้</button>' +
+          '</div>' +
           '<table class="table table-sm table-striped table-hover table-dark mb-0"><thead><tr>' +
+            '<th class="no-print"><input class="form-check-input" type="checkbox" id="trCheckAll" title="เลือก/ยกเลิกทุกแถวที่แสดง"></th>' +
             '<th>#</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>ข้อตกลง PA</th><th>รายงานรอบ 1</th>' +
             '<th>รายงานรอบ 2</th><th>ครบ</th><th>อัปเดตล่าสุด</th>' +
           '</tr></thead><tbody>' + personRows + '</tbody></table>' +
@@ -1255,6 +1266,52 @@ async function renderPaTracking() {
       paTrackState.st = this.value; renderPaTracking();
     });
     document.getElementById('trPrint').addEventListener('click', function () { window.print(); });
+
+    const checkAll = document.getElementById('trCheckAll');
+    const delSel = document.getElementById('trDelSel');
+    const selBadge = document.getElementById('trSelBadge');
+    const checkedIds = function () {
+      return Array.from(box.querySelectorAll('.pa-track-check:checked')).map(function (el) {
+        return parseInt(el.value, 10);
+      });
+    };
+    const refreshSel = function () {
+      const active = Array.from(box.querySelectorAll('.pa-track-check:not(:disabled)'));
+      const n = checkedIds().length;
+      selBadge.textContent = 'เลือกแล้ว ' + n + ' ราย';
+      delSel.disabled = n === 0;
+      checkAll.disabled = active.length === 0;
+      checkAll.checked = active.length > 0 && active.every(function (el) { return el.checked; });
+    };
+    checkAll.addEventListener('change', function () {
+      box.querySelectorAll('.pa-track-check:not(:disabled)').forEach(function (el) { el.checked = checkAll.checked; });
+      refreshSel();
+    });
+    box.querySelectorAll('.pa-track-check').forEach(function (el) {
+      el.addEventListener('change', refreshSel);
+    });
+    refreshSel();
+
+    delSel.addEventListener('click', async function () {
+      const ids = checkedIds();
+      if (!ids.length) return;
+      if (!confirm('ลบลิงก์ PA ของ ' + ids.length + ' คนในปีงบ ' + y.year_name + '? การนี้ไม่สามารถกู้คืนได้')) return;
+      delSel.disabled = true;
+      try {
+        const r = await api('paLinksDelete', { year: y.id, ids: ids });
+        await renderPaTracking();
+        msg('ลบลิงก์แล้ว ' + r.deleted + ' ราย');
+      } catch (err) { msg(err.message, 'danger'); delSel.disabled = false; }
+    });
+    document.getElementById('trDelAll').addEventListener('click', async function () {
+      if (!confirm('ลบลิงก์ PA ทั้งหมดของปีงบ ' + y.year_name + '? ทุกคนจะกลับไปสถานะยังไม่ส่ง และไม่สามารถกู้คืนได้')) return;
+      const btn = this; btn.disabled = true;
+      try {
+        const r = await api('paLinksDelete', { year: y.id, all: true });
+        await renderPaTracking();
+        msg('ลบลิงก์ทั้งหมดแล้ว ' + r.deleted + ' ราย');
+      } catch (err) { msg(err.message, 'danger'); btn.disabled = false; }
+    });
   } catch (err) {
     box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
   }

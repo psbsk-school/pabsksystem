@@ -239,6 +239,36 @@ function apiPaTracking_(b) {
   return ok_({ year: publicFiscal_(fy), rows: rows, counts: counts });
 }
 
+/** admin/staff ลบลิงก์ PA ของปีที่เลือก — เลือกรายคนหรือลบทั้งปี */
+function apiPaLinksDelete_(b, actor) {
+  var years = table_('fiscal_years', CFG.FISCAL_HEADERS);
+  var yid = parseInt(b.year, 10) || 0;
+  var fy = null;
+  for (var i = 0; i < years.length; i++) {
+    if (parseInt(years[i].id, 10) === yid) { fy = years[i]; break; }
+  }
+  if (!fy) throw new ApiError_('ไม่พบปีงบประมาณที่ระบุ');
+
+  var rows = table_('pa_submissions', CFG.SUBMISSION_HEADERS).filter(function (s) {
+    return parseInt(s.fiscal_year_id, 10) === parseInt(fy.id, 10);
+  });
+  var ids = [];
+  if (b.all === true) {
+    ids = rows.map(function (s) { return parseInt(s.user_id, 10); });
+  } else {
+    if (!Array.isArray(b.ids) || !b.ids.length) throw new ApiError_('กรุณาติ๊กเลือกคนที่ต้องการลบลิงก์ก่อน');
+    ids = b.ids.map(function (x) { return parseInt(x, 10); }).filter(function (x) { return x > 0; });
+    if (!ids.length) throw new ApiError_('กรุณาติ๊กเลือกคนที่ต้องการลบลิงก์ก่อน');
+  }
+  var hit = rows.filter(function (s) { return ids.indexOf(parseInt(s.user_id, 10)) !== -1; });
+  hit.forEach(function (s) {
+    deleteRec_('pa_submissions', CFG.SUBMISSION_HEADERS, 'id', s.id);
+  });
+  audit_('paLinksDelete', actor,
+    'ลบลิงก์ PA ปีงบ ' + clean_(fy.year_name) + ' จำนวน ' + hit.length + ' ราย');
+  return ok_({ deleted: hit.length, year: publicFiscal_(fy) });
+}
+
 /** นำเข้าข้อมูลจริงแบบเติมเพิ่ม เฉพาะ admin (ใช้แทน secret แบบเดียวของ Phase 1) */
 function apiAdminUpsert_(b) {
   var allowed = {};

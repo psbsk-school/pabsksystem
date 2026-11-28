@@ -22,7 +22,7 @@ function handleAction_(action, b) {
   try {
     switch (action) {
       case 'health':
-        return ok_({ service: 'bskpa-api', version: '2026-11-28.15-no-self-eval', at: new Date().toISOString() });
+        return ok_({ service: 'bskpa-api', version: '2026-11-28.16-pa-links-delete', at: new Date().toISOString() });
 
       case 'files':
         return ok_({ files: listDriveFiles_() });
@@ -135,6 +135,8 @@ function handleAction_(action, b) {
       case 'paTracking':
         requireAuth_(b, ['admin', 'staff']);
         return apiPaTracking_(b);
+      case 'paLinksDelete':
+        return apiPaLinksDelete_(b, requireAuth_(b, ['admin', 'staff']));
 
       /* ---- Phase 2B: แต่งตั้ง + ประเมิน + ดูผล ---- */
       case 'assignmentData':

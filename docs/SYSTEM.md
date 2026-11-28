@@ -34,7 +34,7 @@ BSK-PA-System copyright 2569|| พัฒนาโดย Manasay Hajida-oh
 | รายการ | ค่าปัจจุบัน |
 | --- | --- |
 | Backend | Apps Script **v36** · health `2026-11-29.03-user-password-reset` |
-| Frontend | `app.js?v=32` · `assets/nav.css?v=1` · `assets/dark-glass.css?v=3` |
+| Frontend | `app.js?v=33` · `assets/nav.css?v=1` · `assets/dark-glass.css?v=4` |
 | ปีงบ active | **2570** (id `5`) · R1 เปิดประเมิน + เปิดดูผล · R2 ปิด |
 | จำนวนบัญชี | admin 1 · staff 1 · teacher 102 · director 1 · deputy 3 · committee 40 |
 | commit ล่าสุด | `d127021` — update login example copy and system title |
@@ -49,8 +49,9 @@ BSK-PA-System copyright 2569|| พัฒนาโดย Manasay Hajida-oh
 
 1. เปิด https://psbsk-school.github.io/pabsksystem/
 2. หน้า login จะเป็นการ์ดกลางหน้าจอ ชื่อ **ระบบส่งและประเมินผล PA**
-3. กรอกUsername/Password ตามบัญชีที่ได้รับจากโรงเรียน
+3. กรอก Username / Password ตามบัญชีที่ได้รับจากโรงเรียน
 4. กด **เข้าสู่ระบบ**
+5. ยังไม่พร้อมล็อกอิน? กด **▶ ดูสาธิตการใช้งาน (ครู): ส่งลิงก์ 3 รายการ** เพื่อดูวิธีส่งลิงก์ทีละขั้นตอน
 
 ### ข้อความตัวอย่างที่แสดงในหน้า login
 
@@ -69,7 +70,8 @@ Password: รหัส 6 ตัวตามสลิป
 
 > ตัวอย่างข้างบนเป็น **รูปแบบการกรอกเท่านั้น** — ไม่ใช่รหัสของบัญชีใด  
 > ช่อง Username มี placeholder ว่า `เช่น 001234 หรือ com001`  
-> ปุ่ม 👁 ข้างช่องรหัสผ่านใช้สลับแสดง/ซ่อนรหัสได้
+> ปุ่ม 👁 ข้างช่องรหัสผ่านใช้สลับแสดง/ซ่อนรหัสได้  
+> ปุ่ม **▶ ดูสาธิตการใช้งาน (ครู)** เปิด modal 5 ขั้นตอน และมีลิงก์ไป [คู่มือฉบับเต็ม](TEACHER_DEMO.md)
 
 ---
 
@@ -193,6 +195,8 @@ Sidebar แบ่งเป็น 6 หมวด (แสดงเฉพาะห�
 3. เมนู **ผลประเมิน** → เลือกปี → ดูเฉพาะรอบที่ admin กดเปิดดูผล → **🖨️ พิมพ์**
 4. ถ้าได้รับแต่งตั้ง: เมนู **ให้คะแนน อป.2 / อป.3** → เลือกระดับ → บันทึก
 
+> คู่มือสาธิตแบบละเอียดพร้อมตัวอย่างหน้าจอ: [`docs/TEACHER_DEMO.md`](TEACHER_DEMO.md)
+
 ### กรรมการ
 
 1. เมนู **งานของฉัน → งานประเมิน** → เลือกรอบ 1/2
@@ -259,8 +263,8 @@ git push
 - **URL เดิมยังใช้ได้เสมอ**; ถ้า CDN ยังแสดงของเก่า ให้ต่อ `?cb=<เลขสุ่ม>` และ/หรือ bump เวอร์ชันใน `web/index.html`
 
 ```html
-<link rel="stylesheet" href="assets/dark-glass.css?v=3">
-<script src="app.js?v=32"></script>
+<link rel="stylesheet" href="assets/dark-glass.css?v=4">
+<script src="app.js?v=33"></script>
 ```
 
 ### แก้ backend (`appsscript/**`)
@@ -321,7 +325,8 @@ scripts/                    PowerShell helper
   user-reset-e2e*.ps1       ทดสอบรีเซ็ตรหัสผ่าน
 
 docs/
-  SYSTEM.md                 เอกสารนี้
+  SYSTEM.md                 เอกสารภาพรวมระบบ (เอกสารนี้)
+  TEACHER_DEMO.md            คู่มือสาธิตครู: ส่งลิงก์ PA 3 รายการ
 .github/workflows/deploy-pages.yml
 PROJECT_STATUS.md           กติกาต้นฉบับ — แหล่งความจริงสูงสุด
 README.md                   สถานะ/วิธีใช้/เชื่อมต่อ/คำสั่งย้ายข้อมูล

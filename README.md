@@ -7,7 +7,7 @@
 - **Database**: Google Sheets (`users`, `sessions`, `settings`, `fiscal_years`, …)
 - **ไฟล์ลายเซ็น**: Google Drive (โฟลเดอร์ที่กำหนด)
 
-> 📘 เอกสารภาพรวมระบบ/ส่งมอบ: [`docs/SYSTEM.md`](docs/SYSTEM.md) · กติกาต้นฉบับห้ามตัดทอน: [`PROJECT_STATUS.md`](PROJECT_STATUS.md)
+> 📘 เอกสารภาพรวมระบบ/ส่งมอบ: [`docs/SYSTEM.md`](docs/SYSTEM.md) · คู่มือสาธิตครู: [`docs/TEACHER_DEMO.md`](docs/TEACHER_DEMO.md) · กติกาต้นฉบับห้ามตัดทอน: [`PROJECT_STATUS.md`](PROJECT_STATUS.md)
 
 ## สถานะปัจจุบัน (Phase 1 ✅ + Phase 2A ✅ + Phase 2B ✅ + Phase 2C ✅ + Phase 2D ✅ + Phase 2E ✅ + Phase 2F ✅ + ปรับสิทธิ์จัดการข้อมูล ✅)
 
@@ -23,6 +23,7 @@
 | หน้าตา dark-glass + วิดเจ็ตปรับขนาดตัวอักษร | ✅ |
 | Navigation ใหม่: sidebar ยุบได้ (desktop) + topbar drawer (mobile) + ไอคอน SVG | ✅ |
 | หน้า Login: การ์ดกึ่งกลาง + ชื่อระบบ **ระบบส่งและประเมินผล PA** + **ตัวอย่างการกรอก username/password** ตามที่โรงเรียนกำหนด (ไม่เปิดเผยรหัสจริงของบัญชีใด) | ✅ |
+| ปุ่ม **▶ ดูสาธิตการใช้งาน (ครู): ส่งลิงก์ 3 รายการ** บนหน้า login → modal 5 ขั้นตอน + [คู่มือสาธิต](docs/TEACHER_DEMO.md) | ✅ |
 | Footer ทุกหน้า (รวมหน้า login): `BSK-PA-System copyright 2569|| พัฒนาโดย Manasay Hajida-oh` | ✅ |
 | จัดการบุคลากร/กรรมการ: เฉพาะ **admin + staff** (เพิ่ม/แก้/ลบได้เหมือนกัน) + ย้ายเมนูไปหมวด **จัดการข้อมูล** | ✅ |
 | ปีงบ: CRUD, active ปีเดียว, สวิตช์ R1/R2 + ดูผล | ✅ |
@@ -54,7 +55,7 @@
 `comp2_assignments` 306, `comp2_scores` 266, `comp3_assignments` 1987, `comp3_scores` 54
 (กรองแถวประวัติผิดกติกา 1 แถว: user 3 ← evaluator 65 ข้อ 10)
 
-Backend: Apps Script v36 · health `2026-11-29.03-user-password-reset` · Frontend `app.js?v=32` + `assets/nav.css?v=1` + `assets/dark-glass.css?v=3`
+Backend: Apps Script v36 · health `2026-11-29.03-user-password-reset` · Frontend `app.js?v=33` + `assets/nav.css?v=1` + `assets/dark-glass.css?v=4`
 รายงานทั้ง 6 หน้าเป็น **read-only** (action `reportData`, เฉพาะ admin/staff; `progress` เฉพาะ staff) — ไม่เพิ่มตาราง ไม่ย้ายข้อมูล
 Phase 2F สร้าง Sheet `audit_log` อัตโนมัติเมื่อมีการบันทึกครั้งแรก (ไม่ย้ายข้อมูลเดิม) · เปลี่ยนรหัสผ่านจะลบ session ของอุปกรณ์อื่นแต่คงอุปกรณ์ปัจจุบัน
 ระบบประเมินตนเองออนไลน์ถูกลบออกตามความเป็นจริงของโรงเรียน — ไม่มีเมนู/หน้า/action `selfGet`/`selfSave`, ไม่มีการเขียน Sheet `self_evaluations`

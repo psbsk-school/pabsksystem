@@ -310,6 +310,7 @@ function renderLogin() {
             '<button class="btn btn-outline-secondary pw-toggle" type="button" id="pwToggle" title="แสดงรหัสผ่าน"><span id="eyeIcon">👁</span></button></div>' +
           '<button class="btn btn-success w-100 mt-2" type="submit">เข้าสู่ระบบ</button>' +
         '</form>' +
+        '<button class="btn btn-outline-info btn-sm w-100 mt-2" type="button" data-bs-toggle="modal" data-bs-target="#teacherDemoModal">▶ ดูสาธิตการใช้งาน (ครู): ส่งลิงก์ 3 รายการ</button>' +
         '<div class="login-help mt-3">' +
           '<div class="login-help-title mb-1">ตัวอย่างการกรอก</div>' +
           '<div class="login-help-group">' +
@@ -327,6 +328,76 @@ function renderLogin() {
         '<div class="role-chips mt-2 small text-white-50 text-center">รองรับทุกบทบาทในสถานศึกษา</div>' +
       '</section>' +
     '</main>' +
+    '<div class="modal fade demo-modal" id="teacherDemoModal" tabindex="-1" aria-labelledby="teacherDemoLabel" aria-hidden="true">' +
+      '<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">' +
+        '<div class="modal-content">' +
+          '<div class="modal-header border-0 pb-1">' +
+            '<div>' +
+              '<div class="small text-white-50">สาธิตการใช้งาน · สำหรับครู/บุคลากร</div>' +
+              '<h5 class="modal-title mt-1" id="teacherDemoLabel">การนำส่งลิงก์ PA 3 รายการ</h5>' +
+            '</div>' +
+            '<button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="ปิด"></button>' +
+          '</div>' +
+          '<div class="modal-body pt-1">' +
+            '<div class="demo-progress mb-3">' +
+              '<div class="progress" style="height:6px"><div class="progress-bar" id="demoBar" style="width:20%"></div></div>' +
+              '<div class="small text-white-50 mt-1" id="demoCounter">ขั้นตอน 1 / 5</div>' +
+            '</div>' +
+            '<section class="demo-step active" data-step="1">' +
+              '<h6 class="demo-step-title">1️⃣ เข้าสู่ระบบ</h6>' +
+              '<div class="demo-mock">' +
+                '<div class="demo-mock-row"><span>Username</span><code>001234</code></div>' +
+                '<div class="demo-mock-row"><span>Password</span><code>••••••</code></div>' +
+                '<div class="demo-mock-btn">เข้าสู่ระบบ</div>' +
+              '</div>' +
+              '<p class="demo-note mb-0">ใช้ <strong>Username</strong> = เลขท้าย 6 หลักของบัตรประชาชน · <strong>Password</strong> = <code>bsk</code> + 4 หลักท้ายบัตร (หรือรหัสที่เปลี่ยนเอง) · จำไม่ได้ติดต่อ admin</p>' +
+            '</section>' +
+            '<section class="demo-step" data-step="2">' +
+              '<h6 class="demo-step-title">2️⃣ เปิดเมนู ส่ง PA</h6>' +
+              '<div class="demo-mock">' +
+                '<div class="demo-menu-item">🏠 ภาพรวม</div>' +
+                '<div class="demo-menu-item active">📤 งานของฉัน → ส่ง PA</div>' +
+                '<div class="demo-menu-item">📊 ผลประเมิน</div>' +
+              '</div>' +
+              '<p class="demo-note mb-0">หลังล็อกอินให้กด <strong>งานของฉัน → ส่ง PA</strong> (มือถือกด ☰ ก่อน) · หน้าจะแสดงปี active <code>2570</code> และสถานะ <span class="badge text-bg-warning">0/3</span></p>' +
+            '</section>' +
+            '<section class="demo-step" data-step="3">' +
+              '<h6 class="demo-step-title">3️⃣ เตรียมลิงก์จาก Google Drive</h6>' +
+              '<div class="demo-mock">' +
+                '<div class="demo-list-row"><span class="demo-num">1</span><span>ข้อตกลง PA</span><code>https://drive.google.com/…</code></div>' +
+                '<div class="demo-list-row"><span class="demo-num">2</span><span>รายงานรอบ 1</span><code>https://drive.google.com/…</code></div>' +
+                '<div class="demo-list-row"><span class="demo-num">3</span><span>รายงานรอบ 2</span><code>https://drive.google.com/…</code></div>' +
+              '</div>' +
+              '<p class="demo-note mb-0">เปิดไฟล์ใน Drive → <strong>Share</strong> → เลือก <strong>ทุกคนที่มีลิงก์</strong> → คัดลอกลิงก์ · อย่าใส่ลิงก์ที่ต้องขอสิทธิ์</p>' +
+            '</section>' +
+            '<section class="demo-step" data-step="4">' +
+              '<h6 class="demo-step-title">4️⃣ วางลิงก์แล้วกดบันทึก</h6>' +
+              '<div class="demo-mock">' +
+                '<label class="demo-field"><span>ข้อตกลง PA</span><input class="form-control form-control-sm" value="https://drive.google.com/…" readonly></label>' +
+                '<label class="demo-field"><span>รายงานรอบ 1</span><input class="form-control form-control-sm" value="https://drive.google.com/…" readonly></label>' +
+                '<label class="demo-field"><span>รายงานรอบ 2</span><input class="form-control form-control-sm" value="https://drive.google.com/…" readonly></label>' +
+                '<div class="demo-mock-btn">บันทึกลิงก์</div>' +
+              '</div>' +
+              '<p class="demo-note mb-0">วางลิงก์ทีละช่องแล้วกด <strong>บันทึกลิงก์</strong> · เว้นช่องว่างแล้วบันทึก = ลบลิงก์นั้น · บันทึกตามปี active เท่านั้น</p>' +
+            '</section>' +
+            '<section class="demo-step" data-step="5">' +
+              '<h6 class="demo-step-title">5️⃣ ตรวจสถานะ 3/3 และดูผล</h6>' +
+              '<div class="demo-mock text-center">' +
+                '<div class="demo-big-status">3 / 3</div>' +
+                '<div class="small text-white-50">ส่งครบแล้ว ✅</div>' +
+                '<div class="demo-mock-btn mt-2">ดูผลประเมิน / พิมพ์</div>' +
+              '</div>' +
+              '<p class="demo-note mb-0">กลับหน้าหลักจะเห็นจำนวนลิงก์ที่ส่งแล้ว · เมนู <strong>ผลประเมิน</strong> จะเปิดตามสวิตช์ที่ admin กด · <strong>ผู้อำนวยการไม่ต้องส่ง PA</strong></p>' +
+            '</section>' +
+          '</div>' +
+          '<div class="modal-footer border-0 pt-1">' +
+            '<a class="btn btn-link btn-sm text-white-50 me-auto" href="https://github.com/psbsk-school/pabsksystem/blob/main/docs/TEACHER_DEMO.md" target="_blank" rel="noopener">เปิดคู่มือฉบับเต็ม (.md)</a>' +
+            '<button type="button" class="btn btn-outline-secondary btn-sm" id="demoPrev">ย้อนกลับ</button>' +
+            '<button type="button" class="btn btn-success btn-sm" id="demoNext">ถัดไป</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
     footerHtml_('py-2') +
   '</div>';
 
@@ -350,6 +421,31 @@ function renderLogin() {
     } catch (err) {
       msg(err.message, 'danger');
       btn.disabled = false; btn.textContent = 'เข้าสู่ระบบ';
+    }
+  });
+
+  const demoEl = document.getElementById('teacherDemoModal');
+  const demoSteps = Array.prototype.slice.call(demoEl.querySelectorAll('.demo-step'));
+  const demoPrev = document.getElementById('demoPrev');
+  const demoNext = document.getElementById('demoNext');
+  const demoBar = document.getElementById('demoBar');
+  const demoCounter = document.getElementById('demoCounter');
+  let demoIdx = 0;
+  function showDemoStep(i) {
+    demoIdx = Math.max(0, Math.min(demoSteps.length - 1, i));
+    demoSteps.forEach(function (el, k) { el.classList.toggle('active', k === demoIdx); });
+    demoBar.style.width = ((demoIdx + 1) / demoSteps.length * 100) + '%';
+    demoCounter.textContent = 'ขั้นตอน ' + (demoIdx + 1) + ' / ' + demoSteps.length;
+    demoPrev.disabled = demoIdx === 0;
+    demoNext.textContent = demoIdx === demoSteps.length - 1 ? 'เสร็จสิ้น' : 'ถัดไป';
+  }
+  demoEl.addEventListener('shown.bs.modal', function () { showDemoStep(0); });
+  demoPrev.addEventListener('click', function () { showDemoStep(demoIdx - 1); });
+  demoNext.addEventListener('click', function () {
+    if (demoIdx === demoSteps.length - 1) {
+      bootstrap.Modal.getOrCreateInstance(demoEl).hide();
+    } else {
+      showDemoStep(demoIdx + 1);
     }
   });
 }

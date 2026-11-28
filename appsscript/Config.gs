@@ -19,6 +19,8 @@ var CFG = {
   ],
   SETTINGS_HEADERS: ['k', 'v', 'updated_at'],
   SESSION_HEADERS: ['token', 'user_id', 'role', 'name', 'expires_at', 'created_at'],
+  // Phase 2H: admin กำหนดรายชื่อที่ staff แต่ละคนจัดการได้ (allowlist ต่อบัญชี)
+  STAFF_GRANT_HEADERS: ['id', 'staff_id', 'target_id', 'scope', 'note', 'created_at', 'created_by'],
 
   // เตรียมไว้สำหรับเฟสถัดไป
   FISCAL_HEADERS: ['id', 'year_name', 'start_date', 'end_date', 'is_active', 'round1_open', 'round2_open', 'view1_open', 'view2_open'],

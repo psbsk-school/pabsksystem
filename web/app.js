@@ -97,7 +97,8 @@ async function api(action, payload) {
   });
   const data = await res.json();
   if (!data.ok) {
-    if (data.code === 401 || data.code === 403) {
+    // 401 = session ใช้ไม่ได้ → ออกจากระบบ; 403 = ยังล็อกอินอยู่แต่ไม่มีสิทธิ์รายการนั้น
+    if (data.code === 401) {
       clearSession();
       if (location.hash !== '#/login') location.hash = '#/login';
     }
@@ -108,11 +109,30 @@ async function api(action, payload) {
   return data;
 }
 
+/** admin หรือ staff ที่ admin กำหนดสิทธิ์ให้ (can_manage มาจาก login/me) */
+function canManageUI() {
+  return !!(user && (user.role === 'admin' ||
+    (user.role === 'staff' && user.can_manage === true)));
+}
+
+/** admin เปลี่ยน allowlist ระหว่างทาง → อัปเดต user ใน session ทุกครั้งที่เปลี่ยนหน้า */
+async function refreshMe() {
+  if (!token) return;
+  try {
+    const r = await api('me');
+    user = r.user;
+    localStorage.setItem(LS_USER, JSON.stringify(user));
+  } catch (err) {
+    if (err.code === 401 || err.code === 403) throw err;
+  }
+}
+
 /* ---------- navigation: minimal sidebar (desktop) + topbar (mobile) ---------- */
 const NAV_ICONS = {
   home: '<path d="M3 10.6 12 3l9 7.6"/><path d="M5.5 9.4V21h13V9.4"/><path d="M9.5 21v-6h5v6"/>',
   users: '<circle cx="9" cy="8" r="3.1"/><path d="M3.6 20c0-3.1 2.4-5 5.4-5s5.4 1.9 5.4 5"/><path d="M16 5.6a3 3 0 0 1 0 5.4"/><path d="M17.4 14.6c2 .7 3 2.3 3 4.4"/>',
   userCheck: '<circle cx="10" cy="8" r="3.1"/><path d="M4 20c0-3 2.7-5 6-5 .9 0 1.8.2 2.6.5"/><path d="m15 17 2 2 4-4"/>',
+  shield: '<path d="M12 3 5 6v5c0 4.4 2.8 8 7 10 4.2-2 7-5.6 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   chart: '<path d="M4 20V4M4 20h16"/><path d="m7 15 4-5 3 3 5-7"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>',
@@ -137,7 +157,7 @@ function ico(name) {
 }
 
 function navGroups() {
-  const canManage = user && ['admin', 'staff'].indexOf(user.role) !== -1;
+  const canManage = !!user && canManageUI();
   const isAdmin = user && user.role === 'admin';
   const canTrack = user && ['admin', 'staff'].indexOf(user.role) !== -1;
   const canSubmit = user && ['teacher', 'deputy'].indexOf(user.role) !== -1;
@@ -152,6 +172,7 @@ function navGroups() {
     { label: 'บริหาร', items: [
       canManage && { href: '#/personnel', label: 'บุคลากร', icon: 'users' },
       canManage && { href: '#/committees', label: 'กรรมการ', icon: 'clipboard' },
+      isAdmin && { href: '#/grants', label: 'กำหนดสิทธิ์ staff', icon: 'shield' },
       isAdmin && { href: '#/fiscal', label: 'ปีงบ', icon: 'calendar' },
       canTrack && { href: '#/pa-tracking', label: 'ติดตาม PA', icon: 'chart' },
       canTrack && { href: '#/assign', label: 'แต่งตั้งกรรมการ', icon: 'userCheck' },
@@ -434,7 +455,7 @@ async function renderProfile() {
           is_head_department: f.elements['is_head_department'].checked,
           is_head_grade: f.elements['is_head_grade'].checked
         });
-        user = res.user;
+        user = Object.assign({ can_manage: user.can_manage }, res.user);
         localStorage.setItem(LS_USER, JSON.stringify(user));
         const navName = document.querySelector('.pa-user-meta strong');
         if (navName) navName.textContent = user.name;
@@ -522,7 +543,7 @@ async function renderAudit() {
 async function renderDashboard() {
   layout('หน้าหลัก', '<div id="dash">กำลังโหลด…</div>');
   const box = document.getElementById('dash');
-  const canManage = ['admin', 'staff', 'director', 'deputy'].indexOf(user.role) !== -1;
+  const canManage = canManageUI();
   const canTrack = ['admin', 'staff'].indexOf(user.role) !== -1;
   const canSubmit = ['teacher', 'deputy'].indexOf(user.role) !== -1;
   const isCommittee = user.role === 'committee';
@@ -625,9 +646,11 @@ async function renderDashboard() {
 
 /* ---------- personnel list ---------- */
 async function renderPersonnel() {
+  const isAdmin = user.role === 'admin';
   layout('บุคลากร', '' +
     '<div class="d-flex flex-wrap gap-2 align-items-center mb-3">' +
-      '<a class="btn btn-success" href="#/personnel/new">+ เพิ่มบุคลากร</a>' +
+      (isAdmin ? '<a class="btn btn-success" href="#/personnel/new">+ เพิ่มบุคลากร</a>'
+        : '<span class="badge text-bg-info">จำกัดสิทธิ์: แก้ได้เฉพาะรายที่ admin กำหนด</span>') +
       '<input id="q" type="search" class="form-control form-control-sm" style="max-width:340px" placeholder="ค้นหา…">' +
     '</div>' +
     '<div class="glass-card card"><div class="card-body p-3 table-responsive">' +
@@ -655,7 +678,7 @@ async function renderPersonnel() {
           '<td>' + esc(ROLE_TH[u.role] || u.role) + '</td>' +
           '<td><span class="badge ' + (u.status === 'active' ? 'text-bg-success' : 'text-bg-secondary') + '">' + esc(u.status) + '</span></td>' +
           '<td><a class="btn btn-sm btn-outline-info" href="#/personnel/' + u.id + '/edit">แก้ไข</a> ' +
-            '<button class="btn btn-sm btn-outline-danger del" data-id="' + u.id + '">ลบ</button></td>' +
+            (isAdmin ? '<button class="btn btn-sm btn-outline-danger del" data-id="' + u.id + '">ลบ</button>' : '') + '</td>' +
         '</tr>';
       }).join('') || '<tr><td colspan="8">ไม่พบข้อมูล</td></tr>';
       tbody.querySelectorAll('.del').forEach(function (b) {
@@ -674,9 +697,13 @@ async function renderPersonnel() {
 /* ---------- personnel form ---------- */
 async function renderPersonnelForm(id) {
   const edit = id && id !== 'new';
+  const isAdmin = user.role === 'admin';
   layout(edit ? 'แก้ไขบุคลากร' : 'เพิ่มบุคลากร',
     '<div class="glass-card card"><div class="card-body p-4">' +
-      '<div id="msgbox"></div><form id="f" novalidate>' +
+      '<div id="msgbox"></div>' +
+      (!isAdmin ? '<div class="alert alert-warning small">สิทธิ์ของคุณ: แก้เฉพาะชื่อ/วิทยฐานะ/กลุ่มงาน/สายชั้น/ห้อง/เงินเดือน ของรายที่ admin กำหนด — ' +
+        'เลขบัตร ตำแหน่ง สิทธิ์ สถานะ และตำแหน่งหัวหน้าแก้ไม่ได้</div>' : '') +
+      '<form id="f" novalidate>' +
       '<div class="row g-3">' +
         '<div class="col-md-2"><label class="form-label">คำนำหน้า *</label><select class="form-select" name="prefix" required>' + opts(PREFIXES, '', true) + '</select></div>' +
         '<div class="col-md-5"><label class="form-label">ชื่อ *</label><input class="form-control" name="first_name" maxlength="100" required></div>' +
@@ -703,6 +730,11 @@ async function renderPersonnelForm(id) {
     '</form></div></div>');
 
   const f = document.getElementById('f');
+  if (!isAdmin) {
+    ['id_card', 'position', 'role', 'status', 'is_head_department', 'is_head_grade'].forEach(function (n) {
+      if (f.elements[n]) f.elements[n].disabled = true;
+    });
+  }
   if (edit) {
     try {
       const r = await api('userGet', { id: id });
@@ -738,9 +770,9 @@ async function renderPersonnelForm(id) {
     });
     document.getElementById('deptHint').textContent = isDir ? '(เลือกได้หลาย)' : '(เลือกได้ 1)';
     document.getElementById('gradeHint').textContent = isDir ? '(เลือกได้หลาย)' : '(เลือกได้ 1)';
-    f.elements['is_head_department'].disabled = isDir;
-    f.elements['is_head_grade'].disabled = isDir;
-    if (isDir) { f.elements['is_head_department'].checked = false; f.elements['is_head_grade'].checked = false; }
+    f.elements['is_head_department'].disabled = !isAdmin || isDir;
+    f.elements['is_head_grade'].disabled = !isAdmin || isDir;
+    if (isDir && isAdmin) { f.elements['is_head_department'].checked = false; f.elements['is_head_grade'].checked = false; }
     if (!edit && pt === 'ข้าราชการ') {
       // วิทยฐานะจำเป็นสำหรับข้าราชการ
     }
@@ -794,9 +826,11 @@ async function renderPersonnelForm(id) {
 
 /* ---------- committee list ---------- */
 async function renderCommittees() {
+  const isAdmin = user.role === 'admin';
   layout('กรรมการ', '' +
     '<div class="d-flex flex-wrap gap-2 align-items-center mb-3">' +
-      '<a class="btn btn-info" href="#/committees/new">+ เพิ่มกรรมการ</a>' +
+      (isAdmin ? '<a class="btn btn-info" href="#/committees/new">+ เพิ่มกรรมการ</a>'
+        : '<span class="badge text-bg-info">จำกัดสิทธิ์: แก้ได้เฉพาะรายที่ admin กำหนด</span>') +
       '<input id="q" type="search" class="form-control form-control-sm" style="max-width:340px" placeholder="ค้นหา…">' +
     '</div>' +
     '<div class="glass-card card"><div class="card-body p-3 table-responsive">' +
@@ -821,7 +855,7 @@ async function renderCommittees() {
           '<td>' + (u.signature_path ? '<img class="sig-thumb" data-sig="' + esc(sigId(u.signature_path)) + '" alt="ลายเซ็น">' : '—') + '</td>' +
           '<td><span class="badge ' + (u.status === 'active' ? 'text-bg-success' : 'text-bg-secondary') + '">' + esc(u.status) + '</span></td>' +
           '<td><a class="btn btn-sm btn-outline-info" href="#/committees/' + u.id + '/edit">แก้ไข</a> ' +
-            '<button class="btn btn-sm btn-outline-danger del" data-id="' + u.id + '">ลบ</button></td>' +
+            (isAdmin ? '<button class="btn btn-sm btn-outline-danger del" data-id="' + u.id + '">ลบ</button>' : '') + '</td>' +
         '</tr>';
       }).join('') || '<tr><td colspan="7">ไม่พบข้อมูล</td></tr>';
       hydrateSignatures(tbody);
@@ -841,10 +875,13 @@ async function renderCommittees() {
 /* ---------- committee form ---------- */
 async function renderCommitteeForm(id) {
   const edit = id && id !== 'new';
+  const isAdmin = user.role === 'admin';
   layout(edit ? 'แก้ไขกรรมการ' : 'เพิ่มกรรมการ',
     '<div class="glass-card card"><div class="card-body p-4">' +
       '<div id="msgbox"></div>' +
-      '<div class="alert alert-info small">ระบบจะสร้าง username (comNNN) และรหัสผ่านแบบสุ่ม 6 ตัวอักษรให้โดยอัตโนมัติ</div>' +
+      (!isAdmin ? '<div class="alert alert-warning small">สิทธิ์ของคุณ: แก้ได้เฉพาะคำนำหน้า/ชื่อ/นามสกุล/ตำแหน่งกรรมการ ของรายที่ admin กำหนด — ' +
+        'สถานะ รหัสผ่าน และลายเซ็นแก้ไม่ได้</div>' : '') +
+      (isAdmin ? '<div class="alert alert-info small">ระบบจะสร้าง username (comNNN) และรหัสผ่านแบบสุ่ม 6 ตัวอักษรให้โดยอัตโนมัติ</div>' : '') +
       '<form id="f">' +
         '<div class="row g-3">' +
           '<div class="col-md-2"><label class="form-label">คำนำหน้า</label><select class="form-select" name="prefix">' + opts(PREFIXES, '', true) + '</select></div>' +
@@ -852,10 +889,10 @@ async function renderCommitteeForm(id) {
           '<div class="col-md-5"><label class="form-label">นามสกุล *</label><input class="form-control" name="last_name" required maxlength="100"></div>' +
           '<div class="col-md-4"><label class="form-label">ตำแหน่งกรรมการ *</label><select class="form-select" name="committee_position" required>' + opts(COM_POSITIONS, '', true) + '</select></div>' +
           '<div class="col-md-4"><label class="form-label">สถานะ</label><select class="form-select" name="status">' + opts(['active', 'inactive'], 'active') + '</select></div>' +
-          '<div class="col-md-4"><label class="form-label">ลายเซ็น (JPG/PNG/WebP ≤ 2MB)</label>' +
-            '<input class="form-control" type="file" name="signature_file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"></div>' +
+          (isAdmin ? '<div class="col-md-4"><label class="form-label">ลายเซ็น (JPG/PNG/WebP ≤ 2MB)</label>' +
+            '<input class="form-control" type="file" name="signature_file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"></div>' : '') +
           '<div class="col-md-12" id="sigPreview"></div>' +
-          (edit ? '<div class="col-md-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="reset_password" id="rp">' +
+          (edit && isAdmin ? '<div class="col-md-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="reset_password" id="rp">' +
             '<label class="form-check-label" for="rp">รีเซ็ตรหัสผ่าน (รหัสเก่าจะใช้ไม่ได้)</label></div></div>' : '') +
         '</div>' +
         '<div id="cred"></div>' +
@@ -864,6 +901,7 @@ async function renderCommitteeForm(id) {
       '</form></div></div>');
 
   const f = document.getElementById('f');
+  if (!isAdmin && f.elements['status']) f.elements['status'].disabled = true;
   let signature = null;
   if (edit) {
     try {
@@ -882,7 +920,7 @@ async function renderCommitteeForm(id) {
     } catch (err) { msg(err.message, 'danger'); }
   }
 
-  f.elements['signature_file'].addEventListener('change', async function () {
+  if (f.elements['signature_file']) f.elements['signature_file'].addEventListener('change', async function () {
     const file = this.files[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) { msg('ไฟล์ลายเซ็นต้องไม่เกิน 2MB', 'danger'); this.value = ''; return; }
@@ -910,7 +948,7 @@ async function renderCommitteeForm(id) {
     };
     if (edit) {
       payload.id = id;
-      payload.reset_password = f.elements['reset_password'].checked;
+      if (f.elements['reset_password']) payload.reset_password = f.elements['reset_password'].checked;
     }
     if (signature) payload.signature = signature;
     const btn = f.querySelector('button[type=submit]');
@@ -936,6 +974,121 @@ async function renderCommitteeForm(id) {
     } catch (err) { msg(err.message, 'danger'); }
     btn.disabled = false;
   });
+}
+
+/* ---------- Phase 2H: admin กำหนด allowlist สิทธิ์ของ staff ---------- */
+async function renderGrants() {
+  layout('กำหนดสิทธิ์ staff', '<div id="grantBox">กำลังโหลด…</div>');
+  const box = document.getElementById('grantBox');
+  try {
+    const [ur, cr, gr] = await Promise.all([
+      api('userList'), api('committeeList'), api('grantList')
+    ]);
+    const users = ur.users || [];
+    const committees = cr.users || [];
+    const grants = gr.grants || [];
+    const staff = users.filter(function (u) { return u.role === 'staff'; });
+    const teachers = users.filter(function (u) { return u.role === 'teacher'; });
+
+    const staffOpts = staff.map(function (u) {
+      return '<option value="' + u.id + '">' + esc(u.name + ' (' + u.username + ')') + '</option>';
+    }).join('');
+    const nameOf = function (id, scope) {
+      const src = scope === 'committee' ? committees : teachers;
+      for (let i = 0; i < src.length; i++) {
+        if (src[i].id === Number(id)) return src[i].name + ' (' + src[i].username + ')';
+      }
+      return '#' + id;
+    };
+    const staffName = function (id) {
+      for (let i = 0; i < staff.length; i++) if (staff[i].id === Number(id)) return staff[i].name;
+      return '#' + id;
+    };
+
+    box.innerHTML = '' +
+      '<div class="glass-card card mb-4"><div class="card-body p-4">' +
+        '<div id="msgbox"></div>' +
+        '<h5 class="mb-3">ให้สิทธิ์ staff</h5>' +
+        '<div class="alert alert-info small">staff จะเห็นและแก้ได้เฉพาะรายชื่อที่คุณเพิ่มที่นี่ — ' +
+          'ห้ามเพิ่ม/ลบ/H้ามเปลี่ยน role·status·รหัสผ่าน·ลายเซ็น เป้าหมายฝ่ายบุคลากรเลือกได้เฉพาะครู</div>' +
+        '<form id="gForm" class="row g-3">' +
+          '<div class="col-md-4"><label class="form-label">staff *</label>' +
+            '<select class="form-select" name="staff_id" required><option value="">— เลือก staff —</option>' + staffOpts + '</select></div>' +
+          '<div class="col-md-3"><label class="form-label">ประเภท *</label>' +
+            '<select class="form-select" name="scope" id="gScope" required>' +
+              '<option value="personnel">บุคลากร (ครู)</option>' +
+              '<option value="committee">กรรมการ</option></select></div>' +
+          '<div class="col-md-5"><label class="form-label">เป้าหมาย *</label>' +
+            '<select class="form-select" name="target_id" id="gTarget" required></select></div>' +
+          '<div class="col-md-9"><label class="form-label">หมายเหตุ</label>' +
+            '<input class="form-control" name="note" maxlength="200" placeholder="เช่น ดูแลกลุ่มสาระภาษาไทย"></div>' +
+          '<div class="col-md-3 d-flex align-items-end"><button class="btn btn-success w-100" type="submit">+ เพิ่มสิทธิ์</button></div>' +
+        '</form>' +
+      '</div></div>' +
+      '<div class="glass-card card"><div class="card-body p-3 table-responsive">' +
+        '<h5 class="px-2 mb-3">สิทธิ์ที่กำหนดแล้ว (' + grants.length + ')</h5>' +
+        '<table class="table table-striped table-dark mb-0"><thead><tr>' +
+          '<th>#</th><th>staff</th><th>ประเภท</th><th>เป้าหมาย</th><th>หมายเหตุ</th><th>วันที่</th><th style="width:90px">จัดการ</th>' +
+        '</tr></thead><tbody id="gBody"><tr><td colspan="7">กำลังโหลด…</td></tr></tbody></table>' +
+      '</div></div>';
+
+    const form = document.getElementById('gForm');
+    const scopeEl = document.getElementById('gScope');
+    const targetEl = document.getElementById('gTarget');
+    function fillTargets() {
+      const list = scopeEl.value === 'committee' ? committees : teachers;
+      targetEl.innerHTML = '<option value="">— เลือกเป้าหมาย —</option>' + list.map(function (u) {
+        return '<option value="' + u.id + '">' + esc(u.name + ' (' + u.username + ')') + '</option>';
+      }).join('');
+    }
+    scopeEl.addEventListener('change', fillTargets);
+    fillTargets();
+
+    const tbody = document.getElementById('gBody');
+    function paint() {
+      tbody.innerHTML = grants.map(function (g, i) {
+        return '<tr>' +
+          '<td>' + (i + 1) + '</td>' +
+          '<td>' + esc(staffName(g.staff_id)) + '</td>' +
+          '<td>' + (g.scope === 'committee' ? 'กรรมการ' : 'บุคลากร (ครู)') + '</td>' +
+          '<td>' + esc(nameOf(g.target_id, g.scope)) + '</td>' +
+          '<td>' + esc(g.note || '—') + '</td>' +
+          '<td class="small text-white-50">' + esc(new Date(g.created_at).toLocaleString('th-TH')) + '</td>' +
+          '<td><button class="btn btn-sm btn-outline-danger gdel" data-id="' + g.id + '">ถอน</button></td>' +
+        '</tr>';
+      }).join('') || '<tr><td colspan="7">ยังไม่มีสิทธิ์ที่กำหนด — staff ทุกคนยังจัดการบุคลากร/กรรมการไม่ได้</td></tr>';
+      tbody.querySelectorAll('.gdel').forEach(function (b) {
+        b.addEventListener('click', async function () {
+          if (!confirm('ถอนสิทธิ์นี้? staff จะแก้รายนี้ไม่ได้ทันที')) return;
+          try {
+            await api('grantRemove', { id: b.dataset.id });
+            await renderGrants();
+            msg('ถอนสิทธิ์เรียบร้อย');
+          } catch (err) { msg(err.message, 'danger'); }
+        });
+      });
+    }
+    paint();
+
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const btn = form.querySelector('button[type=submit]');
+      btn.disabled = true;
+      try {
+        await api('grantAdd', {
+          staff_id: form.elements['staff_id'].value,
+          scope: scopeEl.value,
+          target_id: targetEl.value,
+          note: form.elements['note'].value.trim()
+        });
+        await renderGrants();
+        msg('เพิ่มสิทธิ์เรียบร้อย');
+      } catch (err) { msg(err.message, 'danger'); }
+      btn.disabled = false;
+    });
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
 }
 
 /* ---------- Phase 2A: ปีงบ / ส่ง PA / ติดตาม ---------- */
@@ -3899,6 +4052,7 @@ async function route() {
   if (page === 'login') { location.hash = '#/dashboard'; return; }
 
   try {
+    await refreshMe();
     if (page === 'dashboard') return await renderDashboard();
     if (page === 'profile') {
       if (PROFILE_ROLES.indexOf(user.role) === -1) {
@@ -3922,13 +4076,29 @@ async function route() {
       }
       return await renderAudit();
     }
-    if (page === 'personnel') {
-      if (!parts[1]) return await renderPersonnel();
-      if (parts[2] === 'edit') return await renderPersonnelForm(parts[1]);
+    if (page === 'grants') {
+      if (user.role !== 'admin') {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะ admin ที่กำหนดสิทธิ์ staff ได้</div>');
+        return;
+      }
+      return await renderGrants();
     }
-    if (page === 'committees') {
-      if (!parts[1]) return await renderCommittees();
-      if (parts[2] === 'edit') return await renderCommitteeForm(parts[1]);
+    if (page === 'personnel' || page === 'committees') {
+      if (!canManageUI()) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะ admin หรือ staff ที่ได้รับแต่งตั้ง (admin กำหนดสิทธิ์) ที่จัดการหน้านี้ได้</div>');
+        return;
+      }
+      if (parts[1] === 'new' && user.role !== 'admin') {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">staff แก้ได้เฉพาะรายที่ admin กำหนด — ไม่สามารถเพิ่มรายใหม่ได้</div>');
+        return;
+      }
+      if (page === 'personnel') {
+        if (!parts[1]) return await renderPersonnel();
+        if (parts[2] === 'edit') return await renderPersonnelForm(parts[1]);
+      } else {
+        if (!parts[1]) return await renderCommittees();
+        if (parts[2] === 'edit') return await renderCommitteeForm(parts[1]);
+      }
     }
     if (page === 'fiscal') {
       if (user.role !== 'admin') {

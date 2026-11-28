@@ -3,16 +3,22 @@
  * กติกาดึงมาจาก admin/save_committee.php, committee_helper.php, committees.php เดิม
  */
 
-function apiCommitteeList_(b) {
+function apiCommitteeList_(b, actor) {
+  var allowed = actor && clean_(actor.role) === 'staff'
+    ? staffGrantIds_(actor, 'committee') : null;
   var out = table_('users', CFG.USER_HEADERS)
     .filter(function (u) { return clean_(u.role) === 'committee'; })
-    .map(publicUser_);
+    .map(publicUser_)
+    .filter(function (u) { return !allowed || allowed.indexOf(u.id) !== -1; });
   return ok_({ users: out });
 }
 
-function apiCommitteeGet_(b) {
+function apiCommitteeGet_(b, actor) {
   var u = getRec_('users', CFG.USER_HEADERS, 'id', b.id);
   if (!u || clean_(u.role) !== 'committee') throw new ApiError_('ไม่พบกรรมการที่ระบุ');
+  if (actor && clean_(actor.role) === 'staff' && !hasStaffGrant_(actor, b.id, 'committee')) {
+    throw new ApiError_('คุณไม่มีสิทธิ์แก้ไขกรรมการนี้ (admin ต้องกำหนดสิทธิ์ให้ก่อน)', 403);
+  }
   return ok_({ user: publicUser_(u) });
 }
 
@@ -148,12 +154,25 @@ function validateCommittee_(b, existing) {
   return v;
 }
 
-function apiCommitteeSave_(b) {
+function apiCommitteeSave_(b, actor) {
   var existing = null;
   if (b.id) {
     existing = getRec_('users', CFG.USER_HEADERS, 'id', b.id);
     if (!existing || clean_(existing.role) !== 'committee') throw new ApiError_('ไม่พบกรรมการที่ระบุ');
   }
+
+  // staff: แก้ชื่อ/ตำแหน่งกรรมการได้เท่านั้น — ห้ามเปลี่ยนสถานะ/รหัส/ลายเซ็น/เพิ่มรายใหม่
+  if (actor && clean_(actor.role) === 'staff') {
+    if (!existing) throw new ApiError_('staff ไม่สามารถเพิ่มกรรมการใหม่ได้', 403);
+    if (!hasStaffGrant_(actor, b.id, 'committee')) {
+      throw new ApiError_('คุณไม่มีสิทธิ์แก้ไขกรรมการนี้ (admin ต้องกำหนดสิทธิ์ให้ก่อน)', 403);
+    }
+    b = Object.assign({}, b);
+    b.status = clean_(existing.status) || 'active';
+    b.reset_password = false;
+    b.signature = null;
+  }
+
   var v = validateCommittee_(b, existing);
 
   var rec = {
@@ -176,7 +195,10 @@ function apiCommitteeSave_(b) {
   return ok_(out);
 }
 
-function apiCommitteeDelete_(b) {
+function apiCommitteeDelete_(b, actor) {
+  if (!actor || clean_(actor.role) !== 'admin') {
+    throw new ApiError_('เฉพาะผู้ดูแลระบบที่ลบกรรมการได้', 403);
+  }
   var u = getRec_('users', CFG.USER_HEADERS, 'id', b.id);
   if (!u || clean_(u.role) !== 'committee') throw new ApiError_('ไม่พบกรรมการที่ระบุ');
   deleteSignature_(u.signature_path);

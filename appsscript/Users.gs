@@ -3,15 +3,23 @@
  * กติกาดึงมาจาก admin/save_user.php, add_user.php, import_users.php เดิมทุกประการ
  */
 
-function apiUserList_(b) {
+function apiUserList_(b, actor) {
+  var allowed = actor && clean_(actor.role) === 'staff'
+    ? staffGrantIds_(actor, 'personnel') : null;
   var rows = table_('users', CFG.USER_HEADERS).map(publicUser_);
-  var out = rows.filter(function (u) { return u.role !== 'committee'; });
+  var out = rows.filter(function (u) {
+    if (u.role === 'committee') return false;
+    return !allowed || allowed.indexOf(u.id) !== -1;
+  });
   return ok_({ users: out });
 }
 
-function apiUserGet_(b) {
+function apiUserGet_(b, actor) {
   var u = getRec_('users', CFG.USER_HEADERS, 'id', b.id);
   if (!u || clean_(u.role) === 'committee') throw new ApiError_('ไม่พบบุคลากรที่ระบุ');
+  if (actor && clean_(actor.role) === 'staff' && !hasStaffGrant_(actor, b.id, 'personnel')) {
+    throw new ApiError_('คุณไม่มีสิทธิ์แก้ไขบุคลากรนี้ (admin ต้องกำหนดสิทธิ์ให้ก่อน)', 403);
+  }
   return ok_({ user: publicUser_(u) });
 }
 
@@ -120,12 +128,26 @@ function validatePersonnel_(b, existing) {
   return v;
 }
 
-function apiUserSave_(b) {
+function apiUserSave_(b, actor) {
   var existing = null;
   if (b.id) {
     existing = getRec_('users', CFG.USER_HEADERS, 'id', b.id);
     if (!existing || clean_(existing.role) === 'committee') throw new ApiError_('ไม่พบบุคลากรที่ระบุ');
   }
+
+  // staff: แก้ได้เฉพาะรายที่ admin อนุญาต และแก้ได้เฉพาะฟิลด์ที่ปลอดภัย
+  if (actor && clean_(actor.role) === 'staff') {
+    if (!existing) throw new ApiError_('staff ไม่สามารถเพิ่มบุคลากรใหม่ได้', 403);
+    if (!hasStaffGrant_(actor, b.id, 'personnel')) {
+      throw new ApiError_('คุณไม่มีสิทธิ์แก้ไขบุคลากรนี้ (admin ต้องกำหนดสิทธิ์ให้ก่อน)', 403);
+    }
+    b = Object.assign({}, b);
+    ['role', 'status', 'position', 'id_card', 'is_head_department', 'is_head_grade',
+      'username', 'password', 'created_at'].forEach(function (k) {
+      b[k] = existing[k];
+    });
+  }
+
   var v = validatePersonnel_(b, existing);
 
   var rec = {
@@ -151,6 +173,9 @@ function apiUserSave_(b) {
 }
 
 function apiUserDelete_(b, actor) {
+  if (!actor || clean_(actor.role) !== 'admin') {
+    throw new ApiError_('เฉพาะผู้ดูแลระบบที่ลบบุคลากรได้', 403);
+  }
   var u = getRec_('users', CFG.USER_HEADERS, 'id', b.id);
   if (!u) throw new ApiError_('ไม่พบบุคลากรที่ระบุ');
   var role = clean_(u.role);

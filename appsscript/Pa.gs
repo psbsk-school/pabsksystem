@@ -254,6 +254,7 @@ function apiAdminUpsert_(b) {
   allowed.comp3_scores = CFG.COMP3_SCORE_HEADERS;
   allowed.comp3_assignments = CFG.COMP3_ASSIGN_HEADERS;
   allowed.self_evaluations = CFG.SELF_HEADERS;
+  allowed.staff_grants = CFG.STAFF_GRANT_HEADERS;
   var name = clean_(b.table);
   var headers = allowed[name];
   if (!headers) throw new ApiError_('ตารางที่อนุญาตนำเข้าไม่ถูกต้อง', 403);

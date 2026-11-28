@@ -22,6 +22,7 @@
 | แสดงลายเซ็นผ่าน Apps Script proxy (Drive ปิด cross-site hotlink) | ✅ |
 | หน้าตา dark-glass + วิดเจ็ตปรับขนาดตัวอักษร | ✅ |
 | Navigation ใหม่: sidebar ยุบได้ (desktop) + topbar drawer (mobile) + ไอคอน SVG | ✅ |
+| เมนู **งานของฉัน** แสดงตามการแต่งตั้งจริงของปี active — ไม่มีงาน อป.1/อป.2/อป.3 จะไม่โชว์เมนูนั้น (admin ข้ามแต่งตั้งได้) | ✅ |
 | หน้า Login: การ์ดกึ่งกลาง + ชื่อระบบ **ระบบส่งและประเมินผล PA** + **ตัวอย่างการกรอก username/password** ตามที่โรงเรียนกำหนด (ไม่เปิดเผยรหัสจริงของบัญชีใด) | ✅ |
 | ปุ่ม **▶ ดูสาธิตการใช้งาน (ครู): ส่งลิงก์ 3 รายการ** บนหน้า login → modal 5 ขั้นตอน + [คู่มือสาธิต](docs/TEACHER_DEMO.md) | ✅ |
 | Footer ทุกหน้า (รวมหน้า login): `BSK-PA-System copyright 2569|| พัฒนาโดย Manasay Hajida-oh` | ✅ |
@@ -55,7 +56,7 @@
 `comp2_assignments` 306, `comp2_scores` 266, `comp3_assignments` 1987, `comp3_scores` 54
 (กรองแถวประวัติผิดกติกา 1 แถว: user 3 ← evaluator 65 ข้อ 10)
 
-Backend: Apps Script v36 · health `2026-11-29.03-user-password-reset` · Frontend `app.js?v=33` + `assets/nav.css?v=1` + `assets/dark-glass.css?v=4`
+Backend: Apps Script v37 · health `2026-11-29.04-assignment-based-menu` · Frontend `app.js?v=34` + `assets/nav.css?v=1` + `assets/dark-glass.css?v=4`
 รายงานทั้ง 6 หน้าเป็น **read-only** (action `reportData`, เฉพาะ admin/staff; `progress` เฉพาะ staff) — ไม่เพิ่มตาราง ไม่ย้ายข้อมูล
 Phase 2F สร้าง Sheet `audit_log` อัตโนมัติเมื่อมีการบันทึกครั้งแรก (ไม่ย้ายข้อมูลเดิม) · เปลี่ยนรหัสผ่านจะลบ session ของอุปกรณ์อื่นแต่คงอุปกรณ์ปัจจุบัน
 ระบบประเมินตนเองออนไลน์ถูกลบออกตามความเป็นจริงของโรงเรียน — ไม่มีเมนู/หน้า/action `selfGet`/`selfSave`, ไม่มีการเขียน Sheet `self_evaluations`

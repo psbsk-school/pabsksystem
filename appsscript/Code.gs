@@ -22,7 +22,7 @@ function handleAction_(action, b) {
   try {
     switch (action) {
       case 'health':
-        return ok_({ service: 'bskpa-api', version: '2026-11-29.03-user-password-reset', at: new Date().toISOString() });
+        return ok_({ service: 'bskpa-api', version: '2026-11-29.04-assignment-based-menu', at: new Date().toISOString() });
 
       case 'files':
         return ok_({ files: listDriveFiles_() });
@@ -32,6 +32,8 @@ function handleAction_(action, b) {
         return apiLogin_(b);
       case 'me':
         return apiMe_(b);
+      case 'navFlags':
+        return apiNavFlags_(b, requireAuth_(b));
       case 'logout':
         return apiLogout_(b);
 

@@ -22,6 +22,21 @@ const ROLE_TH = { admin: 'ผู้ดูแลระบบ', staff: 'เจ้�
 let token = localStorage.getItem(LS_TOKEN) || '';
 let user = null;
 try { user = JSON.parse(localStorage.getItem(LS_USER) || 'null'); } catch (e) { user = null; }
+let navFlags = null; // ผลจาก action navFlags — ใช้ซ่อนเมนูที่ไม่มีงานแต่งตั้ง
+
+function defaultNavFlags_() {
+  const role = user && user.role;
+  const canScore = !!role && ['teacher', 'deputy', 'director', 'admin'].indexOf(role) !== -1;
+  return { committee: role === 'committee', comp2: canScore, comp3: canScore };
+}
+function activeNavFlags_() { return navFlags || defaultNavFlags_(); }
+async function refreshNavFlags_() {
+  if (!token || !user) return;
+  try {
+    const nf = await api('navFlags');
+    navFlags = nf.flags || navFlags || defaultNavFlags_();
+  } catch (e) { /* คงค่าล่าสุดไว้ถ้าเรียกไม่สำเร็จ */ }
+}
 
 /* ---------- helpers ---------- */
 function esc(v) {
@@ -87,7 +102,7 @@ async function hydrateSignatures(root) {
 }
 
 function clearSession() {
-  token = ''; user = null;
+  token = ''; user = null; navFlags = null;
   localStorage.removeItem(LS_TOKEN);
   localStorage.removeItem(LS_USER);
 }
@@ -149,6 +164,7 @@ function navGroups() {
   const canC2Score = user && ['teacher', 'deputy', 'director', 'admin'].indexOf(user.role) !== -1;
   const isCommittee = user && user.role === 'committee';
   const canProfile = user && PROFILE_ROLES.indexOf(user.role) !== -1;
+  const flags = activeNavFlags_();
   const groups = [
     { label: 'ภาพรวม', items: [
       { href: '#/dashboard', label: 'หน้าหลัก', icon: 'home' }
@@ -177,9 +193,9 @@ function navGroups() {
     { label: 'งานของฉัน', items: [
       canSubmit && { href: '#/pa', label: 'ส่ง PA', icon: 'upload' },
       canSubmit && { href: '#/results', label: 'ผลประเมิน', icon: 'award' },
-      canC2Score && { href: '#/comp2', label: 'ให้คะแนน อป.2', icon: 'layers' },
-      canC2Score && { href: '#/comp3', label: 'ให้คะแนน อป.3', icon: 'layers' },
-      isCommittee && { href: '#/committee', label: 'งานประเมิน', icon: 'clipboard' }
+      canC2Score && flags.comp2 && { href: '#/comp2', label: 'ให้คะแนน อป.2', icon: 'layers' },
+      canC2Score && flags.comp3 && { href: '#/comp3', label: 'ให้คะแนน อป.3', icon: 'layers' },
+      isCommittee && flags.committee && { href: '#/committee', label: 'งานประเมิน', icon: 'clipboard' }
     ].filter(Boolean) },
     { label: 'บัญชี', items: [
       canProfile && { href: '#/profile', label: 'ข้อมูลส่วนตัว', icon: 'userCircle' },
@@ -417,6 +433,7 @@ function renderLogin() {
       token = r.token; user = r.user;
       localStorage.setItem(LS_TOKEN, token);
       localStorage.setItem(LS_USER, JSON.stringify(user));
+      navFlags = null; // route() จะโหลดสิทธิ์เมนูจาก navFlags ใหม่
       location.hash = '#/dashboard';
     } catch (err) {
       msg(err.message, 'danger');
@@ -4033,6 +4050,8 @@ async function route() {
     return;
   }
   if (page === 'login') { location.hash = '#/dashboard'; return; }
+
+  await refreshNavFlags_();
 
   try {
     if (page === 'dashboard') return await renderDashboard();

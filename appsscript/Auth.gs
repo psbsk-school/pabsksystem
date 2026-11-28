@@ -66,6 +66,58 @@ function apiMe_(b) {
   return ok_({ user: u });
 }
 
+/**
+ * สิทธิ์แสดงเมนู "งานของฉัน" ตามการแต่งตั้งจริงของปี active
+ * ใช้เฉพาะเพื่อซ่อนเมนูที่ไม่มีงาน — ไม่ได้เปลี่ยนสิทธิ์เรียก action โดยตรง
+ */
+function apiNavFlags_(b, me) {
+  var fy = activeFiscal_();
+  var yid = fy ? parseInt(fy.id, 10) || 0 : 0;
+  var flags = { committee: false, comp2: false, comp3: false };
+  if (!yid) return ok_({ flags: flags });
+
+  if (me.role === 'committee') {
+    var evAssigns = table_('eval_assignments', CFG.ASSIGN_HEADERS);
+    for (var i = 0; i < evAssigns.length; i++) {
+      if (parseInt(evAssigns[i].committee_id, 10) === me.id &&
+          parseInt(evAssigns[i].fiscal_year_id, 10) === yid) {
+        flags.committee = true;
+        break;
+      }
+    }
+  }
+
+  if (C2_EVALUATE_ROLES.indexOf(me.role) !== -1) {
+    flags.comp2 = me.role === 'admin';
+    if (!flags.comp2) {
+      var c2Assigns = table_('comp2_assignments', CFG.COMP2_ASSIGN_HEADERS);
+      for (var j = 0; j < c2Assigns.length; j++) {
+        if (parseInt(c2Assigns[j].evaluator_id, 10) === me.id &&
+            parseInt(c2Assigns[j].fiscal_year_id, 10) === yid) {
+          flags.comp2 = true;
+          break;
+        }
+      }
+    }
+  }
+
+  if (C3_EVALUATE_ROLES.indexOf(me.role) !== -1) {
+    flags.comp3 = me.role === 'admin';
+    if (!flags.comp3) {
+      var c3Assigns = table_('comp3_assignments', CFG.COMP3_ASSIGN_HEADERS);
+      for (var k = 0; k < c3Assigns.length; k++) {
+        if (parseInt(c3Assigns[k].evaluator_id, 10) === me.id &&
+            parseInt(c3Assigns[k].fiscal_year_id, 10) === yid) {
+          flags.comp3 = true;
+          break;
+        }
+      }
+    }
+  }
+
+  return ok_({ flags: flags });
+}
+
 function apiLogout_(b) {
   var token = clean_(b.token);
   if (token) deleteRec_('sessions', CFG.SESSION_HEADERS, 'token', token);

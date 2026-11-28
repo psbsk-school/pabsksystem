@@ -3247,10 +3247,10 @@ async function renderPromotionReport() {
 }
 
 /* ---- สถานะการแต่งตั้งกรรมการ ---- */
-function rpAssignSection(title, keys, list, keyOf, people) {
+function rpAssignSection(title, keys, list, keyOf) {
   const data = {};
   keys.forEach(function (k) { data[k] = { total: 0, full: 0, missing: [] }; });
-  people.forEach(function (p) {
+  list.forEach(function (p) {
     let ks = keyOf(p);
     if (!Array.isArray(ks)) ks = [ks];
     if (!ks.length) ks = ['__empty'];

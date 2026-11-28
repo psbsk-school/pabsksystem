@@ -160,3 +160,29 @@ function apiUserDelete_(b, actor) {
   deleteRec_('users', CFG.USER_HEADERS, 'id', b.id);
   return ok_({});
 }
+
+/** admin-only: ตั้งรหัสผ่านบุคลากรใหม่ (รหัสเก่าใช้ไม่ได้ + session ทุกเครื่องถูกออกจากระบบ) */
+function apiUserResetPassword_(b, actor) {
+  var id = parseInt(b.id, 10) || 0;
+  var u = getRec_('users', CFG.USER_HEADERS, 'id', id);
+  if (!u) throw new ApiError_('ไม่พบบุคลากรที่ระบุ');
+  if (clean_(u.role) === 'committee') throw new ApiError_('กรุณาใช้หน้ากรรมการในการรีเซ็ตรหัสผ่าน');
+
+  var digits = String(clean_(u.id_card) || '').replace(/\D/g, '');
+  var plain = digits.length >= 4 ? 'bsk' + digits.substring(digits.length - 4) : randomCommitteePassword_();
+  updateRec_('users', CFG.USER_HEADERS, 'id', id, {
+    password: hashPw_(plain, clean_(u.username))
+  });
+
+  // รีเซ็ตจริงต้องกระทบทุกอุปกรณ์ (รวมเครื่องที่กำลังกดถ้าเป็นตัวเอง)
+  table_('sessions', CFG.SESSION_HEADERS).forEach(function (s) {
+    if (String(s.user_id) === String(id)) {
+      deleteRec_('sessions', CFG.SESSION_HEADERS, 'token', s.token);
+    }
+  });
+
+  return ok_({
+    user: publicUser_(u),
+    credentials: { username: clean_(u.username), password: plain }
+  });
+}

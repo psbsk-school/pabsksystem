@@ -22,7 +22,7 @@ function handleAction_(action, b) {
   try {
     switch (action) {
       case 'health':
-        return ok_({ service: 'bskpa-api', version: '2026-11-29.02-no-director-committee', at: new Date().toISOString() });
+        return ok_({ service: 'bskpa-api', version: '2026-11-29.03-user-password-reset', at: new Date().toISOString() });
 
       case 'files':
         return ok_({ files: listDriveFiles_() });
@@ -63,6 +63,12 @@ function handleAction_(action, b) {
         const actor = requireAuth_(b, ['admin', 'staff']);
         const res = apiUserDelete_(b, actor);
         audit_('userDelete', actor, 'ลบบุคลากร #' + clean_(b.id));
+        return res;
+      }
+      case 'userResetPassword': {
+        const actor = requireAuth_(b, ['admin']);
+        const res = apiUserResetPassword_(b, actor);
+        audit_('userPasswordReset', actor, 'รีเซ็ตรหัสผ่านบุคลากร #' + clean_(b.id) + ' (session ทุกเครื่องถูกออกจากระบบ)');
         return res;
       }
 

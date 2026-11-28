@@ -50,7 +50,7 @@
 - **ปีงบ (admin/fiscal_years.php)**: CRUD + active ปีเดียว (transaction) + สวิตช์ เปิดประเมิน R1/R2 และ เปิดดูผล R1/R2 (view1_open/view2_open). ** evaluations ถูกบล็อกเมื่อรอบปิด (save_evaluation + evaluate fieldset disabled).**
 
 ## 6. เมทริกซ์สิทธิ์ (สรุป)
-- admin: ทุกอย่าง.
+- admin: ทุกอย่าง · **`userResetPassword` (เฉพาะ admin)**: ตั้งรหัสบุคลากรใหม่ = `bsk`+4 หลักท้ายบัตร (หรือสุ่ม 6 หลักถ้าไม่มีบัตร), แสดง plain ครั้งเดียว, ลบ session ทุกเครื่องของเป้าหมาย, บันทึก audit `userPasswordReset`.
 - staff: directory, tracking, progress, settings, pa3/sum3/summary/promotion reports, comp2/comp3 overviews (อ่าน), **แต่งตั้งทั้ง 4 หน้า (assign_committees, assign_comp2, assign_comp3)** + assign_report. **ปรับสิทธิ์ใน Apps Script (ไม่ใช่กติกา PHP เดิม): staff ได้ CRUD บุคลากร/กรรมการเท่า admin** (ทุก action ถูก audit). ทำไม่ได้: ปีงบ, fiscal, import, reset รหัส, ให้คะแนน (comp2.php/comp3.php/evaluate.php บล็อก).
 - teacher/deputy: ส่ง PA, ดูผล (ตามสวิตช์), profile, comp2/comp3 desk (เฉพาะที่ได้รับแต่งตั้ง + ตรงกติกา).
 - director: profile, comp2/comp3 desk (ตามสิทธิ์), dashboard. **ตำแหน่งผู้อำนวยการไม่ต้องส่งข้อตกลง PA/รายงาน PA, ไม่ปรากฏในหน้าติดตาม PA, ไม่ได้รับการแต่งตั้งกรรมการ (eval_assignments) และไม่แสดงใน “รายงานสถานะแต่งตั้งกรรมการประเมิน” (พร้อมตำแหน่งที่ไม่ระบุ)** (ปรับเฉพาะหน้าส่ง/ติดตาม PA, การแต่งตั้ง อป.1 และรายชื่อในหน้ารายงานสถานะแต่งตั้ง — ตัวเลข/สูตรในแบบพิมพ์, กติกาการประเมิน อป.2/อป.3 และรายงานอื่นยังคงตามฟอร์มราชการเดิม รวมถึง ผอ. เป็นผู้ประเมินรองผอ. และเซ็นรายงาน).

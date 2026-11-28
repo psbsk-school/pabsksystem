@@ -616,15 +616,36 @@ async function renderDashboard() {
 }
 
 /* ---------- personnel list ---------- */
+function showPersonnelResetCred_(r, name) {
+  const box = document.getElementById('resetCred');
+  const c = r.credentials;
+  if (!box || !c) return;
+  box.innerHTML = '<div class="cred-box">' +
+    '<div class="fw-bold mb-1">รีเซ็ตรหัสผ่านเรียบร้อย — แสดงครั้งเดียว</div>' +
+    '<div class="small mb-2">' + esc(name) + ' · username ' + esc(c.username) +
+    ' · ทุกอุปกรณ์ของบัญชีนี้ถูกออกจากระบบแล้ว</div>' +
+    '<textarea class="form-control mb-2" id="userCredText" rows="3" readonly>' +
+    esc('School PA System — ข้อมูลเข้าระบบ\nชื่อ: ' + name + '\nusername: ' + c.username + '\npassword: ' + c.password) + '</textarea>' +
+    '<button class="btn btn-sm btn-outline-light" type="button" id="copyUserCred">คัดลอกข้อมูลเข้าระบบ</button></div>';
+  document.getElementById('copyUserCred').addEventListener('click', function () {
+    const t = document.getElementById('userCredText');
+    t.select();
+    if (navigator.clipboard) navigator.clipboard.writeText(t.value);
+    else document.execCommand('copy');
+    msg('คัดลอกแล้ว');
+  });
+}
+
 async function renderPersonnel() {
   layout('บุคลากร', '' +
     '<div class="d-flex flex-wrap gap-2 align-items-center mb-3">' +
       '<a class="btn btn-success" href="#/personnel/new">+ เพิ่มบุคลากร</a>' +
       '<input id="q" type="search" class="form-control form-control-sm" style="max-width:340px" placeholder="ค้นหา…">' +
     '</div>' +
+    '<div id="resetCred" class="mb-3"></div>' +
     '<div class="glass-card card"><div class="card-body p-3 table-responsive">' +
       '<table class="table table-striped table-hover table-dark mb-0"><thead><tr>' +
-        '<th>#</th><th>ชื่อ</th><th>ตำแหน่ง</th><th>ประเภท</th><th>กลุ่มงาน</th><th>สิทธิ์</th><th>สถานะ</th><th style="width:150px">จัดการ</th>' +
+        '<th>#</th><th>ชื่อ</th><th>ตำแหน่ง</th><th>ประเภท</th><th>กลุ่มงาน</th><th>สิทธิ์</th><th>สถานะ</th><th style="width:220px">จัดการ</th>' +
       '</tr></thead><tbody id="tbody"><tr><td colspan="8">กำลังโหลด…</td></tr></tbody></table>' +
     '</div></div>');
   try {
@@ -647,9 +668,29 @@ async function renderPersonnel() {
           '<td>' + esc(ROLE_TH[u.role] || u.role) + '</td>' +
           '<td><span class="badge ' + (u.status === 'active' ? 'text-bg-success' : 'text-bg-secondary') + '">' + esc(u.status) + '</span></td>' +
           '<td><a class="btn btn-sm btn-outline-info" href="#/personnel/' + u.id + '/edit">แก้ไข</a> ' +
+            (user.role === 'admin'
+              ? '<button class="btn btn-sm btn-outline-warning resetpw" data-id="' + u.id + '">รีเซ็ตรหัสผ่าน</button> '
+              : '') +
             '<button class="btn btn-sm btn-outline-danger del" data-id="' + u.id + '">ลบ</button></td>' +
         '</tr>';
       }).join('') || '<tr><td colspan="8">ไม่พบข้อมูล</td></tr>';
+      tbody.querySelectorAll('.resetpw').forEach(function (b) {
+        b.addEventListener('click', async function () {
+          const target = rows.filter(function (x) { return String(x.id) === b.dataset.id; })[0] || {};
+          const label = target.name || 'บัญชีนี้';
+          const selfReset = String(target.id) === String(user.id);
+          const warn = 'รีเซ็ตรหัสผ่านของ ' + label + '?\n' +
+            'รหัสใหม่จะแสดงครั้งเดียว (bsk + 4 หลักท้ายเลขบัตร หรือสุ่ม 6 หลักถ้าไม่มีเลขบัตร)\n' +
+            'ทุกอุปกรณ์ของบัญชีนี้จะถูกออกจากระบบ' +
+            (selfReset ? '\nหมายเหตุ: คุณกำลังรีเซ็ตบัญชีตัวเอง จะถูกออกจากระบบด้วย' : '');
+          if (!confirm(warn)) return;
+          try {
+            const r = await api('userResetPassword', { id: b.dataset.id });
+            showPersonnelResetCred_(r, label);
+            msg('รีเซ็ตรหัสผ่านเรียบร้อย');
+          } catch (err) { msg(err.message, 'danger'); }
+        });
+      });
       tbody.querySelectorAll('.del').forEach(function (b) {
         b.addEventListener('click', async function () {
           if (!confirm('ลบบุคลากรนี้? ข้อมูลที่เกี่ยวข้องจะถูกลบด้วย')) return;

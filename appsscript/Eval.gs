@@ -82,7 +82,9 @@ function adminCounts_() {
     eval_scores: CFG.EVAL_SCORE_HEADERS,
     eval_assignments: CFG.ASSIGN_HEADERS,
     comp2_scores: CFG.COMP2_SCORE_HEADERS,
-    comp2_assignments: CFG.COMP2_ASSIGN_HEADERS
+    comp2_assignments: CFG.COMP2_ASSIGN_HEADERS,
+    comp3_scores: CFG.COMP3_SCORE_HEADERS,
+    comp3_assignments: CFG.COMP3_ASSIGN_HEADERS
   };
   var out = {};
   Object.keys(map).forEach(function (k) { out[k] = table_(k, map[k]).length; });
@@ -573,6 +575,7 @@ function apiResultsGet_(b, me) {
     years: years,
     has_submission: !!sub,
     rounds: rounds,
-    comp2: c2MyResultData_(me.id, parseInt(fy.id, 10))
+    comp2: c2MyResultData_(me.id, parseInt(fy.id, 10)),
+    comp3: c3MyResultData_(me.id, parseInt(fy.id, 10))
   });
 }

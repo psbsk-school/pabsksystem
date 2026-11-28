@@ -22,7 +22,7 @@ function handleAction_(action, b) {
   try {
     switch (action) {
       case 'health':
-        return ok_({ service: 'bskpa-api', version: '2026-11-28.8-phase2c', at: new Date().toISOString() });
+        return ok_({ service: 'bskpa-api', version: '2026-11-28.9-phase2d', at: new Date().toISOString() });
 
       case 'files':
         return ok_({ files: listDriveFiles_() });
@@ -141,6 +141,29 @@ function handleAction_(action, b) {
         return apiComp2Overview_(b);
       case 'comp2MyResult':
         return apiComp2MyResult_(b, requireAuth_(b, ['teacher', 'deputy']));
+
+      /* ---- Phase 2D: องค์ประกอบที่ 3 ---- */
+      case 'comp3Data':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiComp3Data_();
+      case 'comp3AssignAdd':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiComp3AssignAdd_(b);
+      case 'comp3AssignDelete':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiComp3AssignDelete_(b);
+      case 'comp3AssignBulk':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiComp3AssignBulk_(b);
+      case 'comp3MyTasks':
+        return apiComp3MyTasks_(b, requireAuth_(b, C3_EVALUATE_ROLES));
+      case 'comp3Save':
+        return apiComp3Save_(b, requireAuth_(b, C3_EVALUATE_ROLES));
+      case 'comp3Overview':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiComp3Overview_(b);
+      case 'comp3MyResult':
+        return apiComp3MyResult_(b, requireAuth_(b, ['teacher', 'deputy']));
 
       /* ---- admin diagnostics ---- */
       case 'adminCounts':

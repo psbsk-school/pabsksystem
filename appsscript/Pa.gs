@@ -251,31 +251,57 @@ function apiAdminUpsert_(b) {
   allowed.eval_assignments = CFG.ASSIGN_HEADERS;
   allowed.comp2_scores = CFG.COMP2_SCORE_HEADERS;
   allowed.comp2_assignments = CFG.COMP2_ASSIGN_HEADERS;
+  allowed.comp3_scores = CFG.COMP3_SCORE_HEADERS;
+  allowed.comp3_assignments = CFG.COMP3_ASSIGN_HEADERS;
   var name = clean_(b.table);
   var headers = allowed[name];
   if (!headers) throw new ApiError_('ตารางที่อนุญาตนำเข้าไม่ถูกต้อง', 403);
   var rows = b.rows;
   if (!Array.isArray(rows)) throw new ApiError_('rows ต้องเป็น array');
 
+  // เก็บ map ของ id → row index ไว้ใช้ทั้งคำขอ (เลี่ยง getRec_/updateRec_ อ่าน Sheet ซ้ำทุกแถว)
+  var sh = sheet_(name, headers);
+  var vals = sh.getDataRange().getValues();
+  var idIndex = {};
+  for (var s = 1; s < vals.length; s++) idIndex[String(vals[s][0])] = s;
+  var next = 0;
+  Object.keys(idIndex).forEach(function (k) { next = Math.max(next, parseInt(k, 10) || 0); });
+
   var added = 0;
   var updated = 0;
   rows.forEach(function (r) {
     var id = parseInt(r.id, 10) || 0;
-    var old = id ? getRec_(name, headers, 'id', id) : null;
-    if (old) {
+    var idx = id ? idIndex[String(id)] : undefined;
+    if (idx !== undefined) {
       var patch = {};
-      headers.forEach(function (h) {
+      headers.forEach(function (h, j) {
         if (h !== 'id' && Object.prototype.hasOwnProperty.call(r, h)) patch[h] = r[h];
       });
-      updateRec_(name, headers, 'id', id, patch);
+      headers.forEach(function (h, j) {
+        if (Object.prototype.hasOwnProperty.call(patch, h) && patch[h] !== undefined) {
+          vals[idx][j] = cell_(patch[h]);
+        }
+      });
       updated++;
     } else {
-      var rec = {};
-      headers.forEach(function (h) { rec[h] = r[h] === undefined || r[h] === null ? '' : r[h]; });
-      if (!rec.id) rec.id = nextId_(name, headers);
-      appendRec_(name, headers, rec);
+      if (!id) id = ++next;
+      var rec = headers.map(function (h) {
+        var v = Object.prototype.hasOwnProperty.call(r, h) ? r[h] : '';
+        return cell_(v === undefined || v === null ? '' : v);
+      });
+      rec[0] = id;
+      vals.push(rec);
+      idIndex[String(id)] = vals.length - 1;
+      next = Math.max(next, id);
       added++;
     }
   });
+  if (added || updated) {
+    var ui = headers.indexOf('username');
+    if (ui !== -1) {
+      sh.getRange(2, ui + 1, Math.max(1, vals.length - 1), 1).setNumberFormat('@');
+    }
+    sh.getRange(1, 1, vals.length, headers.length).setValues(vals);
+  }
   return ok_({ table: name, added: added, updated: updated });
 }

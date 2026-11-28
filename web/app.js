@@ -117,6 +117,7 @@ function navbar() {
   const canTrack = user && ['admin', 'staff'].indexOf(user.role) !== -1;
   const canSubmit = user && ['teacher', 'deputy'].indexOf(user.role) !== -1;
   const canC2Score = user && ['teacher', 'deputy', 'director', 'admin'].indexOf(user.role) !== -1;
+  const canC3Score = canC2Score;
   const isCommittee = user && user.role === 'committee';
   return '' +
     '<nav class="navbar navbar-expand-lg navbar-dark ' + accent(user.role) + '">' +
@@ -133,10 +134,13 @@ function navbar() {
             (canTrack ? '<li class="nav-item"><a class="nav-link" href="#/pa-tracking">ติดตาม PA</a></li>' +
               '<li class="nav-item"><a class="nav-link" href="#/assign">แต่งตั้งกรรมการ</a></li>' +
               '<li class="nav-item"><a class="nav-link" href="#/comp2-assign">แต่งตั้ง อป.2</a></li>' +
-              '<li class="nav-item"><a class="nav-link" href="#/comp2-overview">ภาพรวม อป.2</a></li>' : '') +
+              '<li class="nav-item"><a class="nav-link" href="#/comp2-overview">ภาพรวม อป.2</a></li>' +
+              '<li class="nav-item"><a class="nav-link" href="#/comp3-assign">แต่งตั้ง อป.3</a></li>' +
+              '<li class="nav-item"><a class="nav-link" href="#/comp3-overview">ภาพรวม อป.3</a></li>' : '') +
             (canSubmit ? '<li class="nav-item"><a class="nav-link" href="#/pa">ส่ง PA</a></li>' +
               '<li class="nav-item"><a class="nav-link" href="#/results">ผลประเมิน</a></li>' : '') +
             (canC2Score ? '<li class="nav-item"><a class="nav-link" href="#/comp2">ให้คะแนน อป.2</a></li>' : '') +
+            (canC3Score ? '<li class="nav-item"><a class="nav-link" href="#/comp3">ให้คะแนน อป.3</a></li>' : '') +
             (isCommittee ? '<li class="nav-item"><a class="nav-link" href="#/committee">งานประเมิน</a></li>' : '') +
           '</ul>' +
           '<div class="d-flex align-items-center gap-2">' +
@@ -1504,7 +1508,7 @@ async function renderResults() {
       '<select class="form-select form-select-sm" id="resYear" style="width:auto">' + yearOpts + '</select>' +
       '<div class="d-flex gap-2"><button class="btn btn-outline-light btn-sm" id="resPrint">🖨️ พิมพ์</button>' +
       '<a class="btn btn-outline-secondary btn-sm" href="#/dashboard">← หน้าหลัก</a></div></div>' +
-      cards + c2ResultCard_(r.comp2);
+      cards + c2ResultCard_(r.comp2) + c3ResultCard_(r.comp3);
     document.getElementById('resYear').addEventListener('change', function () {
       resultState.year = parseInt(this.value, 10) || 0; renderResults();
     });
@@ -2022,6 +2026,512 @@ function c2ResultCard_(c2) {
     '</div></div>';
 }
 
+/* ---------- Phase 2D: องค์ประกอบที่ 3 ---------- */
+const C3_GROUP_A = [1, 4, 6, 7, 8, 9, 10]; // สายชั้น
+const C3_GROUP_B = [2, 3, 5];              // กลุ่มงาน
+let c3AssignState = {
+  year: 0, tab: 'p1', userId: 0, evaluator: '', items: [],
+  filter: { grade: '', dept: '', ptype: '', standing: '' }
+};
+let c3DeskState = { year: 0, item: 10, search: '' };
+let c3OverviewState = { year: 0 };
+
+function c3EvaluatorOptions_(list, selected) {
+  let out = '<option value="">-- เลือกผู้ประเมิน --</option>';
+  list.forEach(function (ev) {
+    const cats = ev.cats || [];
+    const dual = cats.indexOf('รองสายชั้น') !== -1 && cats.indexOf('รองกลุ่มงาน') !== -1;
+    const vals = dual
+      ? [
+          { value: ev.id + ':grade', label: ev.name + ' [รองสายชั้น: ' + (ev.grade_level || []).join(', ') + ']' },
+          { value: ev.id + ':dept', label: ev.name + ' [รองกลุ่มงาน: ' + (ev.department || []).join(', ') + ']' }
+        ]
+      : [{ value: String(ev.id), label: ev.name + ' [' + (cats.join('/') || ev.role) + ']' }];
+    vals.forEach(function (v) {
+      out += '<option value="' + esc(v.value) + '"' + (v.value === selected ? ' selected' : '') +
+        '>' + esc(v.label) + '</option>';
+    });
+  });
+  return out;
+}
+
+function c3ProgressBadge_(pg) {
+  if (!pg || !pg.items) return '<span class="badge text-bg-secondary">ยังไม่แต่งตั้ง</span>';
+  if (pg.full) return '<span class="badge text-bg-success">ครบ 10/10 ข้อ</span>';
+  return '<span class="badge text-bg-warning">' + pg.items + '/10 ข้อ</span>';
+}
+
+function c3ItemBoxes_(items, current) {
+  const arr = current || [];
+  return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
+    const checked = arr.indexOf(n) !== -1 ? ' checked' : '';
+    return '<label class="form-check form-check-inline mb-0">' +
+      '<input class="form-check-input c3a-item" type="checkbox" value="' + n + '"' + checked + '>' +
+      '<span class="form-check-label small">ข้อ ' + n + '</span></label>';
+  }).join('');
+}
+
+async function renderComp3Assign() {
+  layout('แต่งตั้งผู้ประเมิน องค์ประกอบที่ 3', '<div id="c3AssignBox">กำลังโหลด…</div>');
+  const box = document.getElementById('c3AssignBox');
+  try {
+    const r = await api('comp3Data');
+    const years = r.years || [];
+    const ee = r.evaluatees || [];
+    const evs = r.evaluators || [];
+    const cands = r.candidates || {};
+    const asgs = r.assignments || [];
+    const itemDefs = r.items || [];
+    const cmap = {};
+    evs.forEach(function (v) { cmap[v.id] = v.name; });
+    const active = years.filter(function (y) { return y.is_active; })[0];
+    if (!c3AssignState.year || !years.some(function (y) { return y.id === c3AssignState.year; })) {
+      c3AssignState.year = active ? active.id : (years[0] ? years[0].id : 0);
+    }
+    if (!ee.some(function (p) { return p.id === c3AssignState.userId; })) c3AssignState.userId = 0;
+    if (!evs.some(function (v) { return String(v.id) === String(c3AssignState.evaluator).split(':')[0]; })) {
+      c3AssignState.evaluator = '';
+    }
+    c3AssignState.items = (c3AssignState.items || []).filter(function (n) { return n >= 1 && n <= 10; });
+
+    let p1 = '';
+    let p2 = '';
+    if (c3AssignState.tab === 'p1') {
+      const sel = ee.filter(function (p) { return p.id === c3AssignState.userId; })[0];
+      let blocks = '<p class="small text-white-50 mb-3">เลือกครู/รองผอ. ทางด้านซ้าย แล้วเพิ่ม/ถอดผู้ประเมินรายข้อ (1–10) — ข้อ 10 และรองผอ. ได้ 1 คน, ข้ออื่นของครูได้ 2 คน</p>';
+      if (sel) {
+        const pg = (r.progress || {})[sel.id + '|' + c3AssignState.year];
+        blocks += '<div class="mb-3">' + c3ProgressBadge_(pg) + '</div>';
+        blocks += itemDefs.map(function (def) {
+          const item = def.item;
+          const list = asgs.filter(function (a) {
+            return a.user_id === sel.id && a.fiscal_year_id === c3AssignState.year && a.item === item;
+          });
+          const limit = sel.role === 'deputy' ? 1 : (item === 10 ? 1 : 2);
+          const current = list.length
+            ? list.map(function (a) {
+                return '<span class="badge text-bg-info me-1 mb-1">' + esc(cmap[a.evaluator_id] || ('#' + a.evaluator_id)) + '</span>' +
+                  '<form class="c3a-del d-inline" data-id="' + a.id + '">' +
+                    '<button class="btn btn-sm btn-outline-danger py-0 mb-1" type="submit">ถอด</button></form>';
+              }).join('')
+            : '<span class="text-white-50 small">ยังไม่มีผู้ประเมินข้อนี้</span>';
+          const opts = '<option value="">-- เลือกผู้ประเมิน --</option>' +
+            (((cands[String(sel.id)] || {})[item]) || []).map(function (o) {
+              return '<option value="' + esc(o.value) + '">' + esc(o.label) + ' — ' + esc(o.reason || '') + '</option>';
+            }).join('');
+          return '<div class="border rounded p-2 mb-2">' +
+            '<strong>' + esc(def.label) + '</strong> <small class="text-white-50">[' + esc(def.group_name) + ' · สูงสุด ' + limit + ' คน]</small>' +
+            '<div class="mt-1 mb-2">' + current + '</div>' +
+            (list.length >= limit
+              ? '<p class="small text-white-50 mb-0">ครบจำนวนแล้ว — ถอดคนเดิมก่อนจึงเพิ่มคนใหม่ได้</p>'
+              : '<form class="c3a-add d-flex gap-2" data-item="' + item + '">' +
+                  '<select class="form-select form-select-sm" name="evaluator_id" required>' + opts + '</select>' +
+                  '<button class="btn btn-sm btn-primary" type="submit">+ เพิ่ม</button></form>') +
+            '</div>';
+        }).join('');
+      }
+      p1 = '<div class="glass-card card mb-3"><div class="card-body p-3">' +
+        '<form class="row g-2 align-items-end mb-3"><div class="col-md-8">' +
+          '<label class="form-label small">ผู้รับการประเมิน</label>' +
+          '<select class="form-select" id="c3aUser" required><option value="">-- เลือก --</option>' +
+          ee.map(function (p) {
+            return '<option value="' + p.id + '"' + (p.id === c3AssignState.userId ? ' selected' : '') + '>' +
+              esc(p.name + ' (' + p.position + ')') + '</option>';
+          }).join('') + '</select></div></form>' + blocks +
+        '</div></div>';
+    } else {
+      const csel = evs.filter(function (v) { return String(v.id) === String(c3AssignState.evaluator).split(':')[0]; })[0];
+      const items = c3AssignState.items.length ? c3AssignState.items : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+      const eligible = function (uid, item) {
+        return (((cands[String(uid)] || {})[item]) || []).some(function (o) { return o.value === c3AssignState.evaluator; });
+      };
+      let body = '<p class="small text-white-50 mb-3">เลือกผู้ประเมิน + ติ๊กข้อ (1–10) ด้านล่าง แล้วติ๊กครูในตารางกด “⚡ ให้กับคนที่เลือก” (checkbox ไม่ได้ติ๊กไว้ล่วงหน้า)</p>';
+      if (csel) {
+        const rows = ee.filter(function (p) {
+          return items.some(function (item) { return eligible(p.id, item); });
+        }).map(function (p) {
+          const assigned = function (item) {
+            return asgs.filter(function (a) {
+              return a.user_id === p.id && a.fiscal_year_id === c3AssignState.year && a.item === item;
+            }).map(function (a) {
+              return '<span class="badge ' + (a.evaluator_id === csel.id ? 'text-bg-success' : 'text-bg-secondary') + ' me-1">' +
+                esc(cmap[a.evaluator_id] || ('#' + a.evaluator_id)) + '</span>';
+            }).join('') || '<span class="text-white-50">—</span>';
+          };
+          const pg = (r.progress || {})[p.id + '|' + c3AssignState.year];
+          return '<tr data-uid="' + p.id + '" data-name="' + esc(p.name.toLowerCase()) +
+            '" data-grades="' + esc(JSON.stringify(p.grade_level || [])) +
+            '" data-dept="' + esc(JSON.stringify(p.department || [])) +
+            '" data-ptype="' + esc(p.personnel_type || '') +
+            '" data-standing="' + esc(p.academic_standing || '') + '">' +
+            '<td><input class="form-check-input c3a-check" type="checkbox"></td>' +
+            '<td class="text-nowrap">' + esc(p.name) + '</td>' +
+            '<td>' + c3ProgressBadge_(pg) + '</td>' +
+            Array.prototype.map.call({ length: 10 }, function (_, i) { return i + 1; }).map(function (item) {
+              return '<td>' + assigned(item) + '</td>';
+            }).join('') +
+            '<td><button type="button" class="btn btn-sm btn-primary c3a-one" data-uid="' + p.id + '">บันทึกข้อที่ติ๊ก</button></td>' +
+            '</tr>';
+        }).join('');
+        body = '<div class="row g-2 align-items-end mb-2 p-2 rounded" style="background:rgba(255,255,255,.05)">' +
+          '<div class="col-md-2"><label class="form-label small">สายชั้น</label><select class="form-select form-select-sm" id="c3aFGrade">' + filterOptions_(GRADES, c3AssignState.filter.grade) + '</select></div>' +
+          '<div class="col-md-2"><label class="form-label small">กลุ่มสาระ</label><select class="form-select form-select-sm" id="c3aFDept">' + filterOptions_(SUBJECTS, c3AssignState.filter.dept) + '</select></div>' +
+          '<div class="col-md-2"><label class="form-label small">ประเภท</label><select class="form-select form-select-sm" id="c3aFPtype">' + filterOptions_(PERSONNEL_TYPES, c3AssignState.filter.ptype) + '</select></div>' +
+          '<div class="col-md-2"><label class="form-label small">วิทยฐานะ</label><select class="form-select form-select-sm" id="c3aFStanding">' + filterOptions_(STANDINGS, c3AssignState.filter.standing) + '</select></div>' +
+          '<div class="col-md-4"><label class="form-label small mb-0">ข้อที่จะแต่งตั้ง (ติ๊กอย่างน้อย 1 ข้อ)</label>' +
+            '<div>' + c3ItemBoxes_(itemDefs, c3AssignState.items) + '</div></div>' +
+          '<div class="col-md-2"><span class="small text-white-50 d-block" id="c3aCount"></span>' +
+            '<button type="button" class="btn btn-sm btn-warning" id="c3aBulkBtn">⚡ ให้กับคนที่เลือก</button>' +
+            '<button type="button" class="btn btn-sm btn-outline-secondary" id="c3aSelAll">เลือกทั้งหมด</button>' +
+            '<button type="button" class="btn btn-sm btn-outline-secondary" id="c3aSelNone">ยกเลิก</button></div>' +
+        '</div>' +
+        '<div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0 align-middle" id="c3aTable">' +
+          '<thead><tr><th></th><th>ผู้รับการประเมิน</th><th>สถานะ</th>' +
+          Array.prototype.map.call({ length: 10 }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') +
+          '<th>เพิ่ม</th></tr></thead>' +
+          '<tbody>' + (rows || '<tr><td colspan="14" class="text-center text-white-50 py-4">ไม่มีรายชื่อที่ผู้นี้มีสิทธิ์ประเมินข้อที่เลือก (ตรวจสังกัดในหน้าบุคลากร)</td></tr>') + '</tbody></table></div>' +
+        '<p class="small text-white-50 mt-2">กลุ่ม A (สายชั้น): 1, 4, 6, 7, 8, 9, 10 · กลุ่ม B (กลุ่มงาน): 2, 3, 5 · ข้อ 10 ครู←รองผอ. (ไม่เช็กสายชั้น/กลุ่มงาน) · รองผอ. ทุกข้อ←ผอ.</p>';
+      }
+      p2 = '<div class="glass-card card mb-3"><div class="card-body p-3">' +
+        '<label class="form-label small">ผู้ประเมิน</label>' +
+        '<select class="form-select mb-3" id="c3aEval">' + c3EvaluatorOptions_(evs, c3AssignState.evaluator) + '</select>' +
+        body + '</div></div>';
+    }
+
+    box.innerHTML = '<div class="glass-card card mb-3"><div class="card-body p-3 row g-2 align-items-end">' +
+      '<div class="col-md-4"><label class="form-label small">ปีงบประมาณ</label>' +
+      '<select class="form-select" id="c3aYear">' + c2YearOptions_(years, c3AssignState.year) + '</select></div></div></div>' +
+      '<ul class="nav nav-tabs mb-3 no-print">' +
+        '<li class="nav-item"><button class="nav-link ' + (c3AssignState.tab === 'p1' ? 'active' : '') + '" data-c3atab="p1" type="button">วิธีที่ 1: เลือกครู → เลือกผู้ประเมินรายข้อ</button></li>' +
+        '<li class="nav-item"><button class="nav-link ' + (c3AssignState.tab === 'p2' ? 'active' : '') + '" data-c3atab="p2" type="button">วิธีที่ 2: เลือกผู้ประเมิน → เลือกครู/ข้อ</button></li>' +
+      '</ul>' + p1 + p2;
+
+    document.getElementById('c3aYear').addEventListener('change', function () {
+      c3AssignState.year = parseInt(this.value, 10) || 0; renderComp3Assign();
+    });
+    box.querySelectorAll('[data-c3atab]').forEach(function (b) {
+      b.addEventListener('click', function () { c3AssignState.tab = b.dataset.c3atab; renderComp3Assign(); });
+    });
+    if (c3AssignState.tab === 'p1') {
+      const us = document.getElementById('c3aUser');
+      if (us) us.addEventListener('change', function () {
+        c3AssignState.userId = parseInt(this.value, 10) || 0; renderComp3Assign();
+      });
+      box.querySelectorAll('form.c3a-add').forEach(function (f) {
+        f.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          try {
+            const out = await api('comp3AssignAdd', {
+              fiscal_year_id: c3AssignState.year,
+              user_id: c3AssignState.userId,
+              item: f.dataset.item,
+              evaluator_id: f.elements.evaluator_id.value
+            });
+            await renderComp3Assign();
+            msg('แต่งตั้งข้อ ' + out.item + ' เรียบร้อย');
+          } catch (err) { msg(err.message, 'danger'); }
+        });
+      });
+      box.querySelectorAll('form.c3a-del').forEach(function (f) {
+        f.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          if (!confirm('ถอดผู้ประเมินคนนี้ออก?')) return;
+          try {
+            await api('comp3AssignDelete', { fiscal_year_id: c3AssignState.year, id: f.dataset.id });
+            await renderComp3Assign();
+            msg('ถอดผู้ประเมินเรียบร้อย');
+          } catch (err) { msg(err.message, 'danger'); }
+        });
+      });
+    } else {
+      const es = document.getElementById('c3aEval');
+      if (es) es.addEventListener('change', function () {
+        c3AssignState.evaluator = this.value; renderComp3Assign();
+      });
+      box.querySelectorAll('.c3a-item').forEach(function (cb) {
+        cb.addEventListener('change', function () {
+          c3AssignState.items = Array.prototype.slice.call(document.querySelectorAll('.c3a-item:checked'))
+            .map(function (x) { return parseInt(x.value, 10); });
+          renderComp3Assign();
+        });
+      });
+      const table = document.getElementById('c3aTable');
+      if (table) {
+        const visible = function () {
+          return Array.prototype.slice.call(table.querySelectorAll('tbody tr[data-uid]'))
+            .filter(function (tr) { return tr.style.display !== 'none'; });
+        };
+        const syncAll = function () {
+          const rows = visible();
+          let all = rows.length > 0;
+          rows.forEach(function (tr) { if (!tr.querySelector('.c3a-check').checked) all = false; });
+          const head = document.getElementById('c3aCheckAll');
+          if (head) head.checked = all;
+        };
+        const apply = function () {
+          const f = c3AssignState.filter;
+          let n = 0;
+          visible().forEach(function (tr) { tr.style.display = ''; });
+          table.querySelectorAll('tbody tr[data-uid]').forEach(function (tr) {
+            let grades = [], depts = [];
+            try { grades = JSON.parse(tr.dataset.grades || '[]'); depts = JSON.parse(tr.dataset.dept || '[]'); } catch (e) {}
+            const hit = (!f.grade || (f.grade === '__empty' ? grades.length === 0 : grades.indexOf(f.grade) !== -1)) &&
+              (!f.dept || (f.dept === '__empty' ? depts.length === 0 : depts.indexOf(f.dept) !== -1)) &&
+              (!f.ptype || (f.ptype === '__empty' ? tr.dataset.ptype === '' : tr.dataset.ptype === f.ptype)) &&
+              (!f.standing || (f.standing === '__empty' ? tr.dataset.standing === '' : tr.dataset.standing === f.standing));
+            tr.style.display = hit ? '' : 'none';
+            if (hit) n++;
+          });
+          const cnt = document.getElementById('c3aCount');
+          if (cnt) cnt.textContent = 'แสดง ' + n + ' คน';
+          syncAll();
+        };
+        [['c3aFGrade', 'grade'], ['c3aFDept', 'dept'], ['c3aFPtype', 'ptype'], ['c3aFStanding', 'standing']].forEach(function (pair) {
+          const el = document.getElementById(pair[0]);
+          if (el) el.addEventListener('change', function () { c3AssignState.filter[pair[1]] = this.value; apply(); });
+        });
+        table.querySelectorAll('.c3a-check').forEach(function (cb) { cb.addEventListener('change', syncAll); });
+        document.getElementById('c3aSelAll').addEventListener('click', function () {
+          visible().forEach(function (tr) { tr.querySelector('.c3a-check').checked = true; }); syncAll();
+        });
+        document.getElementById('c3aSelNone').addEventListener('click', function () {
+          visible().forEach(function (tr) { tr.querySelector('.c3a-check').checked = false; }); syncAll();
+        });
+        table.querySelectorAll('.c3a-one').forEach(function (b) {
+          b.addEventListener('click', async function () {
+            if (!c3AssignState.items.length) { msg('ติ๊กข้อที่ต้องการแต่งตั้งก่อน', 'danger'); return; }
+            try {
+              const out = await api('comp3AssignBulk', {
+                fiscal_year_id: c3AssignState.year,
+                evaluator_id: c3AssignState.evaluator,
+                items: c3AssignState.items,
+                user_ids: [b.dataset.uid]
+              });
+              await renderComp3Assign();
+              msg('ตั้งแล้ว ' + out.saved + ' รายการ · ครบแล้ว ' + out.full + ' · ไม่มีสิทธิ์ ' + out.not_allowed);
+            } catch (err) { msg(err.message, 'danger'); }
+          });
+        });
+        document.getElementById('c3aBulkBtn').addEventListener('click', async function () {
+          if (!c3AssignState.items.length) { msg('ติ๊กข้อที่ต้องการแต่งตั้งก่อน', 'danger'); return; }
+          const ids = visible().filter(function (tr) { return tr.querySelector('.c3a-check').checked; })
+            .map(function (tr) { return tr.dataset.uid; });
+          if (!ids.length) { msg('ไม่มีรายชื่อที่ติ๊กเลือก', 'danger'); return; }
+          if (!confirm('ให้เป็นผู้ประเมิน ' + c3AssignState.items.length + ' ข้อ ให้ ' + ids.length + ' คนที่เลือก?')) return;
+          try {
+            const out = await api('comp3AssignBulk', {
+              fiscal_year_id: c3AssignState.year,
+              evaluator_id: c3AssignState.evaluator,
+              items: c3AssignState.items,
+              user_ids: ids
+            });
+            await renderComp3Assign();
+            msg('ตั้งแล้ว ' + out.saved + ' รายการ · ข้าม ' + out.skipped + ' · ชื่อซ้ำ ' + out.self +
+              ' · ครบแล้ว ' + out.full + ' · ไม่มีสิทธิ์ ' + out.not_allowed);
+          } catch (err) { msg(err.message, 'danger'); }
+        });
+        apply();
+      }
+    }
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
+function c3CollectScores_(onlyUid) {
+  const out = {};
+  document.querySelectorAll('#c3dForm input.c3-radio:checked').forEach(function (el) {
+    if (onlyUid && el.dataset.uid !== String(onlyUid)) return;
+    if (!out[el.dataset.uid]) out[el.dataset.uid] = {};
+    out[el.dataset.uid][el.dataset.item] = parseInt(el.dataset.score, 10);
+  });
+  return out;
+}
+
+async function c3SaveScores_(scores, rowOnly) {
+  const keys = Object.keys(scores);
+  if (!keys.length) { msg('ยังไม่ได้เลือกคะแนน', 'danger'); return; }
+  const payload = { fiscal_year_id: c3DeskState.year, scores: scores };
+  if (rowOnly) payload.row_only = rowOnly;
+  try {
+    const out = await api('comp3Save', payload);
+    await renderComp3Desk();
+    msg('บันทึก ' + out.saved + ' รายการเรียบร้อย' + (out.skipped ? ' · ข้าม ' + out.skipped + ' (' + out.reasons.join('; ') + ')' : ''));
+  } catch (err) { msg(err.message, 'danger'); }
+}
+
+async function renderComp3Desk() {
+  layout('ให้คะแนน องค์ประกอบที่ 3', '<div id="c3DeskBox">กำลังโหลด…</div>');
+  const box = document.getElementById('c3DeskBox');
+  try {
+    const r = await api('comp3MyTasks', { year: c3DeskState.year });
+    const years = r.years || [];
+    if (!c3DeskState.year || !years.some(function (y) { return y.id === c3DeskState.year; })) {
+      c3DeskState.year = r.year ? r.year.id : (years[0] ? years[0].id : 0);
+    }
+    const rubric = (r.rubric || []).slice().reverse(); // 4 → 1
+    const rows = (r.rows || []).filter(function (row) {
+      return !c3DeskState.search || row.name.toLowerCase().indexOf(c3DeskState.search.toLowerCase()) !== -1;
+    });
+    const trs = rows.map(function (row) {
+      const radios = function (item) {
+        if (!row.allowed[item]) {
+          return '<span class="text-white-50 small" title="' + esc(row.reason[item] || '') + '">—</span>';
+        }
+        const current = row.my[item];
+        return rubric.map(function (lv) {
+          const id = 'c3_' + row.id + '_' + item + '_' + lv.level;
+          return '<input type="radio" class="btn-check c3-radio" name="c3_' + row.id + '_' + item + '" id="' + id + '" ' +
+            'data-uid="' + row.id + '" data-item="' + item + '" data-score="' + lv.level + '" value="' + lv.level + '"' +
+            (Number(current) === lv.level ? ' checked' : '') +
+            ' title="' + esc(lv.level + ' ' + lv.label) + '">' +
+            '<label class="btn btn-outline-info btn-sm px-1 py-0" for="' + id + '">' + lv.level + '</label>';
+        }).join('');
+      };
+      const sum = row.summary || {};
+      return '<tr data-name="' + esc(row.name.toLowerCase()) + '">' +
+        '<td><input class="form-check-input c3d-check" type="checkbox"></td>' +
+        '<td class="text-nowrap">' + esc(row.name) + '<div class="small text-white-50">' + esc(row.position || '-') + '</div></td>' +
+        '<td>' + (row.kind === 'deputy' ? '<span class="badge text-bg-warning">รองผอ.</span>' : '<span class="badge text-bg-info">ครู</span>') + '</td>' +
+        Array.prototype.map.call({ length: 10 }, function (_, i) { return i + 1; }).map(function (item) {
+          return '<td class="text-center"><div class="btn-group" role="group">' + radios(item) + '</div></td>';
+        }).join('') +
+        '<td class="text-nowrap">' + (sum.score10 !== null && sum.score10 !== undefined
+          ? sum.items_done + '/10ข้อ → <strong>' + sum.score10 + '</strong>' : '—') + '</td>' +
+        '<td><button type="button" class="btn btn-sm btn-outline-primary c3d-row" data-uid="' + row.id + '">บันทึก</button></td>' +
+        '</tr>';
+    }).join('');
+
+    box.innerHTML = '<div class="glass-card card mb-3"><div class="card-body p-3 row g-2 align-items-end">' +
+      '<div class="col-md-4"><label class="form-label small">ปีงบประมาณ</label>' +
+      '<select class="form-select" id="c3dYear">' + c2YearOptions_(years, c3DeskState.year) + '</select></div>' +
+      '<div class="col-md-4"><label class="form-label small">ค้นชื่อ</label>' +
+      '<input class="form-control" id="c3dSearch" value="' + esc(c3DeskState.search) + '" placeholder="พิมพ์ชื่อ…"></div>' +
+      '</div></div>' +
+      '<div class="glass-card card mb-3"><div class="card-body p-3">' +
+        '<p class="small text-white-50">สเกล 1–4: ' + rubric.map(function (lv) { return lv.level + ' ' + lv.label; }).join(' · ') +
+        ' · ไม่มีช่องหมายเหตุ · สรุป = รวม ÷ (4 × จำนวนคะแนน) × 10</p>' +
+        '<div class="d-flex flex-wrap gap-2 align-items-end mb-2">' +
+          '<div><label class="form-label small mb-0">ข้อ</label>' +
+          '<select class="form-select form-select-sm" id="c3dBulkItem">' +
+            (r.items || []).map(function (d) { return '<option value="' + d.item + '"' + (d.item === c3DeskState.item ? ' selected' : '') + '>' + esc(d.label) + '</option>'; }).join('') +
+          '</select></div>' +
+          '<div><label class="form-label small mb-0">คะแนนที่ใส่ให้ที่ติ๊ก</label>' +
+          '<select class="form-select form-select-sm" id="c3dBulkScore"><option value="">-- เลือกคะแนน --</option>' +
+            rubric.map(function (lv) { return '<option value="' + lv.level + '">' + lv.level + ' (' + esc(lv.label) + ')</option>'; }).join('') +
+          '</select></div>' +
+          '<button type="button" class="btn btn-sm btn-warning" id="c3dBulkSet">⚡ ใส่ให้ที่เลือก</button>' +
+          '<button type="button" class="btn btn-sm btn-outline-secondary" id="c3dSelAll">เลือกทั้งหมด</button>' +
+          '<button type="button" class="btn btn-sm btn-outline-secondary" id="c3dSelNone">ยกเลิก</button>' +
+        '</div>' +
+        '<form id="c3dForm"><div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0 align-middle">' +
+          '<thead><tr><th></th><th>ผู้รับการประเมิน</th><th>ประเภท</th>' +
+          Array.prototype.map.call({ length: 10 }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') +
+          '<th>สรุป /10</th><th></th></tr></thead>' +
+          '<tbody>' + (trs || '<tr><td colspan="14" class="text-center text-white-50 py-4">ไม่มีรายชื่อที่ท่านได้รับแต่งตั้ง (ติดต่อ admin)</td></tr>') + '</tbody></table></div></form>' +
+        '<div class="d-flex flex-wrap gap-2 mt-3">' +
+          '<button type="button" class="btn btn-success" id="c3dSaveAll">💾 บันทึกทุกข้อที่เลือกคะแนน</button>' +
+          '<a class="btn btn-outline-secondary" href="#/dashboard">← หน้าหลัก</a>' +
+        '</div>' +
+      '</div></div>';
+
+    document.getElementById('c3dYear').addEventListener('change', function () {
+      c3DeskState.year = parseInt(this.value, 10) || 0; renderComp3Desk();
+    });
+    document.getElementById('c3dSearch').addEventListener('change', function () {
+      c3DeskState.search = this.value.trim(); renderComp3Desk();
+    });
+    const itemSel = document.getElementById('c3dBulkItem');
+    if (itemSel) itemSel.addEventListener('change', function () {
+      c3DeskState.item = parseInt(this.value, 10) || 10;
+    });
+    document.getElementById('c3dSelAll').addEventListener('click', function () {
+      document.querySelectorAll('#c3dForm .c3d-check').forEach(function (cb) { cb.checked = true; });
+    });
+    document.getElementById('c3dSelNone').addEventListener('click', function () {
+      document.querySelectorAll('#c3dForm .c3d-check').forEach(function (cb) { cb.checked = false; });
+    });
+    document.getElementById('c3dBulkSet').addEventListener('click', function () {
+      const lv = document.getElementById('c3dBulkScore').value;
+      const item = document.getElementById('c3dBulkItem').value;
+      if (!lv) { msg('กรุณาเลือกคะแนนก่อน', 'danger'); return; }
+      let n = 0;
+      document.querySelectorAll('#c3dForm tbody tr').forEach(function (tr) {
+        const cb = tr.querySelector('.c3d-check');
+        if (cb && cb.checked) {
+          const radio = tr.querySelector('input.c3-radio[data-item="' + item + '"][data-score="' + lv + '"]');
+          if (radio) { radio.checked = true; n++; }
+        }
+      });
+      if (!n) msg('ยังไม่ได้ติ๊กแถวที่อนุญาตให้ให้คะแนนข้อนี้', 'danger');
+    });
+    document.querySelectorAll('#c3dForm .c3d-row').forEach(function (b) {
+      b.addEventListener('click', function () { c3SaveScores_(c3CollectScores_(b.dataset.uid), b.dataset.uid); });
+    });
+    document.getElementById('c3dSaveAll').addEventListener('click', function () {
+      c3SaveScores_(c3CollectScores_(null), null);
+    });
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
+async function renderComp3Overview() {
+  layout('ภาพรวม องค์ประกอบที่ 3', '<div id="c3OverviewBox">กำลังโหลด…</div>');
+  const box = document.getElementById('c3OverviewBox');
+  try {
+    const r = await api('comp3Overview', { year: c3OverviewState.year });
+    const years = r.years || [];
+    if (!c3OverviewState.year || !years.some(function (y) { return y.id === c3OverviewState.year; })) {
+      c3OverviewState.year = r.year ? r.year.id : (years[0] ? years[0].id : 0);
+    }
+    const trs = (r.rows || []).map(function (row) {
+      const s = row.summary || {};
+      const scores = (row.scores || []).map(function (x) {
+        return '<div class="small">' + esc(x.item_label) + ': <strong>' + esc(x.score) + '</strong>' +
+          ' <span class="text-white-50">(' + esc(x.evaluator_name) + ')</span></div>';
+      }).join('');
+      return '<tr><td>' + esc(row.name) + '</td><td>' + esc(row.position || '-') + '</td>' +
+        '<td>' + (s.items_done !== undefined ? s.items_done + '/10' : '—') + '</td>' +
+        '<td>' + (s.score10 !== null && s.score10 !== undefined ? '<strong>' + s.score10 + '</strong>' : '—') + '</td>' +
+        '<td>' + scores + '</td></tr>';
+    }).join('');
+    box.innerHTML = '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">' +
+      '<select class="form-select form-select-sm" id="c3oYear" style="width:auto">' + c2YearOptions_(years, c3OverviewState.year) + '</select>' +
+      '<div class="d-flex gap-2"><button class="btn btn-sm btn-outline-light" id="c3oPrint">🖨️ พิมพ์</button>' +
+      '<a class="btn btn-sm btn-outline-secondary" href="#/dashboard">← หน้าหลัก</a></div></div>' +
+      '<div class="glass-card card"><div class="card-body p-3 table-responsive">' +
+      '<table class="table table-sm table-striped table-dark mb-0 align-middle"><thead><tr>' +
+      '<th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>ข้อที่ให้แล้ว</th><th>คะแนน /10</th><th>ผู้ให้คะแนน</th>' +
+      '</tr></thead><tbody>' + (trs || '<tr><td colspan="5" class="text-center text-white-50 py-4">— ไม่มีข้อมูล —</td></tr>') +
+      '</tbody></table></div></div>' +
+      '<p class="small text-white-50 mt-2">คะแนน /10 = รวมคะแนน ÷ (4 × จำนวนคะแนนที่ให้) × 10 (ทศนิยม 2 ตำแหน่ง) · คำนวณแม้ยังไม่ครบ 10 ข้อ</p>';
+    document.getElementById('c3oYear').addEventListener('change', function () {
+      c3OverviewState.year = parseInt(this.value, 10) || 0; renderComp3Overview();
+    });
+    document.getElementById('c3oPrint').addEventListener('click', function () { window.print(); });
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
+function c3ResultCard_(c3) {
+  if (!c3) return '';
+  const s = c3.summary || {};
+  if (!s.count) return '';
+  const rows = (c3.rows || []).map(function (x) {
+    return '<tr><td>' + esc(x.item_label) + '</td><td><strong>' + esc(x.score) + '</strong></td>' +
+      '<td>' + esc(x.evaluator_name) + '</td></tr>';
+  }).join('');
+  return '<div class="glass-card card mb-3"><div class="card-header bg-info text-dark">' +
+    '<strong>องค์ประกอบที่ 3: จรรยาบรรณและวินัย (10)</strong></div><div class="card-body p-3">' +
+    '<div class="table-responsive"><table class="table table-sm table-striped table-dark mb-2 align-middle">' +
+    '<thead><tr><th>ข้อ</th><th>คะแนน</th><th>ผู้ประเมิน</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<p class="mb-0">ให้แล้ว <strong>' + s.items_done + '/10</strong> ข้อ · รวม <strong>' + s.total + '</strong> ' +
+    'จาก ' + s.count + ' คะแนน → <strong>' + s.score10 + ' / 10</strong></p>' +
+    '</div></div>';
+}
+
 /* ---------- router ---------- */
 async function route() {
   const parts = (location.hash || '#/login').replace(/^#\/?/, '').split('/');
@@ -2085,6 +2595,27 @@ async function route() {
         return;
       }
       return await renderComp2Desk();
+    }
+    if (page === 'comp3-assign' || page === 'comp3-overview') {
+      if (['admin', 'staff'].indexOf(user.role) === -1) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะ admin/เจ้าหน้าที่ที่จัดการองค์ประกอบที่ 3 ได้</div>');
+        return;
+      }
+      return await (page === 'comp3-assign' ? renderComp3Assign() : renderComp3Overview());
+    }
+    if (page === 'comp3') {
+      if (['teacher', 'deputy', 'director', 'admin'].indexOf(user.role) === -1) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะครู/รองผอ./ผอ. (หรือ admin) ที่ให้คะแนนองค์ประกอบที่ 3 ได้</div>');
+        return;
+      }
+      return await renderComp3Desk();
+    }
+    if (page === 'comp3-results') {
+      if (['teacher', 'deputy'].indexOf(user.role) === -1) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะครู/รองผู้อำนวยการที่ดูผลได้</div>');
+        return;
+      }
+      return await renderResults();
     }
     if (page === 'comp2-results') {
       if (['teacher', 'deputy'].indexOf(user.role) === -1) {

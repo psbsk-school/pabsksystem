@@ -7,11 +7,12 @@
 - **Database**: Google Sheets (`users`, `sessions`, `settings`, `fiscal_years`, …)
 - **ไฟล์ลายเซ็น**: Google Drive (โฟลเดอร์ที่กำหนด)
 
-## สถานะปัจจุบัน (Phase 1 ✅ + Phase 2A ✅ + Phase 2B ✅ + Phase 2C ✅ + Phase 2D ✅ + Phase 2E ✅)
+## สถานะปัจจุบัน (Phase 1 ✅ + Phase 2A ✅ + Phase 2B ✅ + Phase 2C ✅ + Phase 2D ✅ + Phase 2E ✅ + Phase 2F ✅)
 
 | ฟีเจอร์ | สถานะ |
 | --- | --- |
 | รายงาน 6 หน้า Phase 2E (PA3 / SUM3 / สรุป 3 องค์ / เลื่อนขั้น / แต่งตั้ง / Progress) | ✅ |
+| Phase 2F: แก้ข้อมูลส่วนตัว (ล็อกเลขบัตร/username/role/status) + เปลี่ยนรหัสผ่านเอง + Audit Log (admin) | ✅ |
 | Login / Logout / ตรวจสิทธิ์ (token ใน Sheet) | ✅ |
 | จัดการบุคลากร (เพิ่ม/แก้ไข/ลบ/ค้นหา) | ✅ |
 | จัดการกรรมการ (เพิ่ม/แก้ไข/ลบ/ค้นหา/อัปโหลดลายเซ็น/รีเซ็ตรหัสผ่าน) | ✅ |
@@ -47,10 +48,11 @@
 `comp2_assignments` 306, `comp2_scores` 266, `comp3_assignments` 1987, `comp3_scores` 54
 (กรองแถวประวัติผิดกติกา 1 แถว: user 3 ← evaluator 65 ข้อ 10)
 
-Backend: Apps Script v26 · health `2026-11-28.10-phase2e` · Frontend `app.js?v=19`
+Backend: Apps Script v27 · health `2026-11-28.11-phase2f` · Frontend `app.js?v=20`
 รายงานทั้ง 6 หน้าเป็น **read-only** (action `reportData`, เฉพาะ admin/staff; `progress` เฉพาะ staff) — ไม่เพิ่มตาราง ไม่ย้ายข้อมูล
+Phase 2F สร้าง Sheet `audit_log` อัตโนมัติเมื่อมีการบันทึกครั้งแรก (ไม่ย้ายข้อมูลเดิม) · เปลี่ยนรหัสผ่านจะลบ session ของอุปกรณ์อื่นแต่คงอุปกรณ์ปัจจุบัน
 
-เฟสถัดไป: 2F (รอคำสั่ง)
+เฟสถัดไป: รอคำสั่ง (self-evaluation / สถานะรอบปีถัดไป ฯลฯ ตามที่ผู้ใช้เลือก)
 
 ## โครงสร้างไฟล์
 

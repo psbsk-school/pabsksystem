@@ -14,6 +14,7 @@ const DEPARTMENTS = ['วิชาการ', 'งบประมาณ', 'ง�
 const SUBJECTS = ['ภาษาไทย', 'คณิตศาสตร์', 'วิทยาศาสตร์และเทคโนโลยี', 'สังคมศึกษาฯ', 'สุขศึกษาและพลศึกษา', 'ศิลปะ', 'การงานอาชีพ', 'ภาษาต่างประเทศ', 'ปฐมวัย', 'ผู้บริหาร'];
 const GRADES = ['อ.1', 'อ.2', 'อ.3', 'ป.1', 'ป.2', 'ป.3', 'ป.4', 'ป.5', 'ป.6'];
 const RANKS = ['ครูผู้ช่วย', 'คศ.1', 'คศ.2', 'คศ.3', 'คศ.4', 'คศ.5'];
+const PROFILE_ROLES = ['teacher', 'deputy', 'director', 'staff'];
 const COM_POSITIONS = ['ผู้อำนวยการ', 'รองผู้อำนวยการ', 'ครู', 'ศึกษานิเทศก์', 'ผู้ทรงคุณวุฒิ', 'ผู้ช่วยศาสตราจารย์', 'รองศาสตราจารย์', 'ศาสตราจารย์'];
 const ROLES = ['admin', 'staff', 'teacher', 'director', 'deputy'];
 const ROLE_TH = { admin: 'ผู้ดูแลระบบ', staff: 'เจ้าหน้าที่', teacher: 'ครู', director: 'ผู้อำนวยการ', deputy: 'รองผู้อำนวยการ', committee: 'กรรมการ' };
@@ -119,6 +120,7 @@ function navbar() {
   const canC2Score = user && ['teacher', 'deputy', 'director', 'admin'].indexOf(user.role) !== -1;
   const canC3Score = canC2Score;
   const isCommittee = user && user.role === 'committee';
+  const canProfile = user && PROFILE_ROLES.indexOf(user.role) !== -1;
   return '' +
     '<nav class="navbar navbar-expand-lg navbar-dark ' + accent(user.role) + '">' +
       '<div class="container-fluid">' +
@@ -151,6 +153,9 @@ function navbar() {
             (canC2Score ? '<li class="nav-item"><a class="nav-link" href="#/comp2">ให้คะแนน อป.2</a></li>' : '') +
             (canC3Score ? '<li class="nav-item"><a class="nav-link" href="#/comp3">ให้คะแนน อป.3</a></li>' : '') +
             (isCommittee ? '<li class="nav-item"><a class="nav-link" href="#/committee">งานประเมิน</a></li>' : '') +
+            (canProfile ? '<li class="nav-item"><a class="nav-link" href="#/profile">ข้อมูลส่วนตัว</a></li>' : '') +
+            '<li class="nav-item"><a class="nav-link" href="#/password">เปลี่ยนรหัสผ่าน</a></li>' +
+            (isAdmin ? '<li class="nav-item"><a class="nav-link" href="#/audit">Audit Log</a></li>' : '') +
           '</ul>' +
           '<div class="d-flex align-items-center gap-2">' +
             '<span class="navbar-text small text-white-50">' + esc(user.name) + ' · ' + esc(ROLE_TH[user.role] || user.role) + '</span>' +
@@ -235,6 +240,179 @@ function renderLogin() {
   });
 }
 
+/* ---------- Phase 2F: โปรไฟล์ / เปลี่ยนรหัสผ่าน / audit ---------- */
+async function renderProfile() {
+  layout('ข้อมูลส่วนตัว', '<div id="profileBox">กำลังโหลด…</div>');
+  const box = document.getElementById('profileBox');
+  try {
+    const r = await api('profile');
+    const u = r.user || user;
+    box.innerHTML = '' +
+      '<div class="glass-card card"><div class="card-body">' +
+        '<div class="small text-white-50 mb-3">' +
+          'บัญชี <strong class="text-white">' + esc(u.username) + '</strong> · ' +
+          'เลขบัตร <strong class="text-white">' + esc(u.id_card) + '</strong> · ' +
+          'สิทธิ์ <strong class="text-white">' + esc(ROLE_TH[u.role] || u.role) + '</strong> · ' +
+          'สถานะ ' + esc(u.status || 'active') +
+        '</div>' +
+        '<div class="alert alert-info py-2 small">ล็อก: เลขบัตรประชาชน / ชื่อผู้ใช้ / สิทธิ์ / สถานะ — ติดต่อ admin หากต้องการเปลี่ยน</div>' +
+        '<form id="profileForm" autocomplete="off"><div class="row g-3">' +
+          '<div class="col-md-2"><label class="form-label">คำนำหน้า *</label><select class="form-select" name="prefix" required>' + opts(PREFIXES, u.prefix, true) + '</select></div>' +
+          '<div class="col-md-5"><label class="form-label">ชื่อ *</label><input class="form-control" name="first_name" maxlength="100" required></div>' +
+          '<div class="col-md-5"><label class="form-label">นามสกุล *</label><input class="form-control" name="last_name" maxlength="100" required></div>' +
+          '<div class="col-md-4"><label class="form-label">ประเภทบุคลากร *</label><select class="form-select" name="personnel_type" required>' + opts(PERSONNEL_TYPES, u.personnel_type, true) + '</select></div>' +
+          '<div class="col-md-4"><label class="form-label">ตำแหน่ง *</label><select class="form-select" name="position" required>' + opts(POSITIONS, u.position, true) + '</select></div>' +
+          '<div class="col-md-4"><label class="form-label">วิทยฐานะ <span class="multi-hint" id="pfStandingHint"></span></label><select class="form-select" name="academic_standing">' + opts(STANDINGS, u.academic_standing, true) + '</select></div>' +
+          '<div class="col-md-4"><label class="form-label">กลุ่มงาน <span class="multi-hint" id="pfDeptHint"></span></label><select class="form-select" name="department" size="3">' + multiOpts(DEPARTMENTS, u.department) + '</select></div>' +
+          '<div class="col-md-4"><label class="form-label">กลุ่มสาระ</label><select class="form-select" name="subject_group">' + opts(SUBJECTS, u.subject_group, true) + '</select></div>' +
+          '<div class="col-md-4"><label class="form-label">สายชั้น <span class="multi-hint" id="pfGradeHint"></span></label><select class="form-select" name="grade_level" size="3">' + multiOpts(GRADES, u.grade_level) + '</select></div>' +
+          '<div class="col-md-2"><label class="form-label">ห้อง</label><select class="form-select" name="room">' + opts(['1', '2', '3', '4', '5', '6'], String(u.room || ''), true) + '</select></div>' +
+          '<div class="col-md-3"><label class="form-label">อันดับเงินเดือน</label><select class="form-select" name="salary_rank">' + opts(RANKS, u.salary_rank, true) + '</select></div>' +
+          '<div class="col-md-3"><label class="form-label">อัตราเงินเดือน</label><input class="form-control" name="salary_amount" type="number" min="0" max="9999999.99" step="0.01"></div>' +
+          '<div class="col-md-3"><label class="form-label">ตำแหน่งหัวหน้า</label>' +
+            '<div class="form-check"><input class="form-check-input" type="checkbox" name="is_head_department" id="pfHd"><label class="form-check-label" for="pfHd">หัวหน้ากลุ่มงาน</label></div>' +
+            '<div class="form-check"><input class="form-check-input" type="checkbox" name="is_head_grade" id="pfHg"><label class="form-check-label" for="pfHg">หัวหน้าสายชั้น</label></div></div>' +
+        '</div>' +
+        '<div class="d-flex gap-2 mt-4"><button class="btn btn-success" type="submit">บันทึกข้อมูลส่วนตัว</button>' +
+          '<a class="btn btn-outline-secondary" href="#/dashboard">กลับ</a></div>' +
+        '</form></div></div>';
+
+    const f = document.getElementById('profileForm');
+    const set = function (n, v) { if (f.elements[n]) f.elements[n].value = v === null || v === undefined ? '' : v; };
+    ['prefix', 'first_name', 'last_name', 'personnel_type', 'position', 'academic_standing',
+      'subject_group', 'room', 'salary_rank', 'salary_amount'].forEach(function (n) { set(n, u[n]); });
+    f.elements['department'].innerHTML = multiOpts(DEPARTMENTS, u.department);
+    f.elements['grade_level'].innerHTML = multiOpts(GRADES, u.grade_level);
+    f.elements['is_head_department'].checked = !!u.is_head_department;
+    f.elements['is_head_grade'].checked = !!u.is_head_grade;
+
+    function applyRules() {
+      const pt = f.elements['personnel_type'].value;
+      const isDir = DIRECTOR_POSITIONS.indexOf(f.elements['position'].value) !== -1;
+      const stand = f.elements['academic_standing'];
+      stand.disabled = pt !== 'ข้าราชการ';
+      if (stand.disabled) stand.value = 'ไม่มีวิทยฐานะ';
+      document.getElementById('pfStandingHint').textContent = pt === 'ข้าราชการ' ? '*' : '(ไม่มีวิทยฐานะ)';
+      ['department', 'grade_level'].forEach(function (n) {
+        const el = f.elements[n];
+        if (isDir) el.setAttribute('multiple', 'multiple');
+        else {
+          el.removeAttribute('multiple');
+          if (el.selectedOptions.length > 1) {
+            for (let i = 1; i < el.selectedOptions.length; i++) el.selectedOptions[i].selected = false;
+          }
+        }
+      });
+      document.getElementById('pfDeptHint').textContent = isDir ? '(เลือกได้หลาย)' : '(เลือกได้ 1)';
+      document.getElementById('pfGradeHint').textContent = isDir ? '(เลือกได้หลาย)' : '(เลือกได้ 1)';
+      f.elements['is_head_department'].disabled = isDir;
+      f.elements['is_head_grade'].disabled = isDir;
+      if (isDir) { f.elements['is_head_department'].checked = false; f.elements['is_head_grade'].checked = false; }
+    }
+    ['personnel_type', 'position'].forEach(function (n) { f.elements[n].addEventListener('change', applyRules); });
+    applyRules();
+
+    f.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const btn = f.querySelector('button[type=submit]');
+      btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
+      try {
+        const res = await api('profileSave', {
+          prefix: f.elements['prefix'].value,
+          first_name: f.elements['first_name'].value.trim(),
+          last_name: f.elements['last_name'].value.trim(),
+          personnel_type: f.elements['personnel_type'].value,
+          position: f.elements['position'].value,
+          academic_standing: f.elements['academic_standing'].value,
+          department: Array.from(f.elements['department'].selectedOptions).map(function (o) { return o.value; }),
+          subject_group: f.elements['subject_group'].value,
+          grade_level: Array.from(f.elements['grade_level'].selectedOptions).map(function (o) { return o.value; }),
+          room: f.elements['room'].value,
+          salary_rank: f.elements['salary_rank'].value,
+          salary_amount: f.elements['salary_amount'].value,
+          is_head_department: f.elements['is_head_department'].checked,
+          is_head_grade: f.elements['is_head_grade'].checked
+        });
+        user = res.user;
+        localStorage.setItem(LS_USER, JSON.stringify(user));
+        const nav = document.querySelector('.navbar-text');
+        if (nav) nav.textContent = user.name + ' · ' + (ROLE_TH[user.role] || user.role);
+        msg('บันทึกข้อมูลส่วนตัวเรียบร้อย', 'success');
+      } catch (err) { msg(err.message, 'danger'); }
+      finally { btn.disabled = false; btn.textContent = 'บันทึกข้อมูลส่วนตัว'; }
+    });
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
+function renderPasswordChange() {
+  layout('เปลี่ยนรหัสผ่าน', '' +
+    '<div class="glass-card card" style="max-width:560px"><div class="card-body">' +
+      '<p class="small text-white-50">รหัสผ่านใหม่ต้องมีความยาว 6–50 ตัวอักษร หลังเปลี่ยน อุปกรณ์อื่นที่ล็อกอยู่จะถูกออกจากระบบ</p>' +
+      '<form id="pwChangeForm" autocomplete="off">' +
+        '<div class="input-group mb-3"><span class="input-group-text">เดิม</span>' +
+          '<input class="form-control" name="oldPassword" type="password" required autocomplete="current-password">' +
+          '<button class="btn btn-outline-secondary" type="button" id="pwShow" title="แสดง/ซ่อนรหัสผ่าน">👁</button></div>' +
+        '<div class="mb-3"><label class="form-label">รหัสผ่านใหม่</label>' +
+          '<input class="form-control" name="newPassword" type="password" minlength="6" maxlength="50" required autocomplete="new-password"></div>' +
+        '<div class="mb-4"><label class="form-label">ยืนยันรหัสผ่านใหม่</label>' +
+          '<input class="form-control" name="confirmPassword" type="password" minlength="6" maxlength="50" required autocomplete="new-password"></div>' +
+        '<div class="d-flex gap-2"><button class="btn btn-success" type="submit">เปลี่ยนรหัสผ่าน</button>' +
+          '<a class="btn btn-outline-secondary" href="#/dashboard">กลับ</a></div>' +
+      '</form></div></div>');
+
+  const f = document.getElementById('pwChangeForm');
+  const inputs = Array.from(f.querySelectorAll('input[type="password"]'));
+  document.getElementById('pwShow').addEventListener('click', function () {
+    const show = inputs[0].type === 'password';
+    inputs.forEach(function (i) { i.type = show ? 'text' : 'password'; });
+    this.textContent = show ? '🙈' : '👁';
+  });
+  f.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    if (f.elements['newPassword'].value !== f.elements['confirmPassword'].value) {
+      msg('รหัสผ่านใหม่กับยืนยันไม่ตรงกัน', 'danger'); return;
+    }
+    const btn = f.querySelector('button[type=submit]');
+    btn.disabled = true; btn.textContent = 'กำลังเปลี่ยน…';
+    try {
+      await api('passwordChange', {
+        oldPassword: f.elements['oldPassword'].value,
+        newPassword: f.elements['newPassword'].value,
+        confirmPassword: f.elements['confirmPassword'].value
+      });
+      f.reset();
+      msg('เปลี่ยนรหัสผ่านเรียบร้อย — อุปกรณ์อื่นถูกออกจากระบบแล้ว', 'success');
+    } catch (err) { msg(err.message, 'danger'); }
+    finally { btn.disabled = false; btn.textContent = 'เปลี่ยนรหัสผ่าน'; }
+  });
+}
+
+async function renderAudit() {
+  layout('Audit Log', '<div id="auditBox">กำลังโหลด…</div>');
+  const box = document.getElementById('auditBox');
+  try {
+    const r = await api('auditList');
+    const rows = r.entries || [];
+    if (!rows.length) { box.innerHTML = '<div class="alert alert-info">ยังไม่มีประวัติการเปลี่ยนแปลง</div>'; return; }
+    box.innerHTML = '' +
+      '<div class="glass-card card"><div class="card-body p-3 table-responsive">' +
+        '<table class="table table-striped table-dark table-sm mb-0"><thead><tr>' +
+          '<th>เวลา</th><th>ผู้ใช้</th><th>สิทธิ์</th><th>รายการ</th><th>รายละเอียด</th>' +
+        '</tr></thead><tbody>' +
+        rows.map(function (e) {
+          const d = new Date(e.at);
+          const at = isNaN(d.getTime()) ? String(e.at || '') : d.toLocaleString('th-TH');
+          return '<tr><td class="text-nowrap">' + esc(at) + '</td><td>' + esc(e.username) + '</td><td>' +
+            esc(ROLE_TH[e.role] || e.role) + '</td><td>' + esc(e.action) + '</td><td>' + esc(e.detail) + '</td></tr>';
+        }).join('') +
+        '</tbody></table></div></div>';
+  } catch (err) {
+    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
+  }
+}
+
 /* ---------- dashboard ---------- */
 async function renderDashboard() {
   layout('หน้าหลัก', '<div id="dash">กำลังโหลด…</div>');
@@ -303,10 +481,13 @@ async function renderDashboard() {
     }
 
     let shortcuts = '<div class="d-flex flex-wrap gap-2 mb-4">';
-    if (user.role === 'admin') shortcuts += '<a class="btn btn-sm btn-outline-primary" href="#/fiscal">📅 จัดการปีงบ</a>';
+    if (user.role === 'admin') shortcuts += '<a class="btn btn-sm btn-outline-primary" href="#/fiscal">📅 จัดการปีงบ</a>' +
+      '<a class="btn btn-sm btn-outline-secondary" href="#/audit">📜 Audit Log</a>';
     if (canTrack) shortcuts += '<a class="btn btn-sm btn-outline-info" href="#/pa-tracking">📊 ติดตามการส่ง PA</a>' +
       '<a class="btn btn-sm btn-outline-warning" href="#/assign">⚖️ แต่งตั้งกรรมการ</a>';
     if (isCommittee) shortcuts += '<a class="btn btn-sm btn-outline-info" href="#/committee">📝 ประเมิน PA</a>';
+    if (PROFILE_ROLES.indexOf(user.role) !== -1) shortcuts += '<a class="btn btn-sm btn-outline-success" href="#/profile">👤 ข้อมูลส่วนตัว</a>';
+    shortcuts += '<a class="btn btn-sm btn-outline-dark" href="#/password">🔒 เปลี่ยนรหัสผ่าน</a>';
     if (!canManage && !canSubmit && !isCommittee) {
       shortcuts += '<span class="text-white-50 small align-self-center">สวัสดี ' + esc(user.name) + '</span>';
     }
@@ -3477,6 +3658,21 @@ async function route() {
 
   try {
     if (page === 'dashboard') return await renderDashboard();
+    if (page === 'profile') {
+      if (PROFILE_ROLES.indexOf(user.role) === -1) {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะครู / รองผอ. / ผอ. / เจ้าหน้าที่ที่แก้ข้อมูลส่วนตัวได้</div>');
+        return;
+      }
+      return await renderProfile();
+    }
+    if (page === 'password') return renderPasswordChange();
+    if (page === 'audit') {
+      if (user.role !== 'admin') {
+        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะ admin ที่ดู Audit Log ได้</div>');
+        return;
+      }
+      return await renderAudit();
+    }
     if (page === 'personnel') {
       if (!parts[1]) return await renderPersonnel();
       if (parts[2] === 'edit') return await renderPersonnelForm(parts[1]);

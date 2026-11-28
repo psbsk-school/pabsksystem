@@ -22,7 +22,7 @@ function handleAction_(action, b) {
   try {
     switch (action) {
       case 'health':
-        return ok_({ service: 'bskpa-api', version: '2026-11-28.10-phase2e', at: new Date().toISOString() });
+        return ok_({ service: 'bskpa-api', version: '2026-11-28.11-phase2f', at: new Date().toISOString() });
 
       case 'files':
         return ok_({ files: listDriveFiles_() });
@@ -35,6 +35,17 @@ function handleAction_(action, b) {
       case 'logout':
         return apiLogout_(b);
 
+      /* ---- Phase 2F: โปรไฟล์ / เปลี่ยนรหัส / audit ---- */
+      case 'profile':
+        return apiProfileGet_(requireAuth_(b));
+      case 'profileSave':
+        return apiProfileSave_(b, requireAuth_(b));
+      case 'passwordChange':
+        return apiPasswordChange_(b, requireAuth_(b));
+      case 'auditList':
+        requireAuth_(b, ['admin']);
+        return apiAuditList_();
+
       /* ---- personnel ---- */
       case 'userList':
         requireAuth_(b, ['admin', 'staff', 'director', 'deputy']);
@@ -42,10 +53,18 @@ function handleAction_(action, b) {
       case 'userGet':
         requireAuth_(b, ['admin', 'staff']);
         return apiUserGet_(b);
-      case 'userSave':
-        return apiUserSave_(b, requireAuth_(b, ['admin']));
-      case 'userDelete':
-        return apiUserDelete_(b, requireAuth_(b, ['admin']));
+      case 'userSave': {
+        const actor = requireAuth_(b, ['admin']);
+        const res = apiUserSave_(b, actor);
+        audit_('userSave', actor, 'บันทึกบุคลากร #' + clean_(b.id));
+        return res;
+      }
+      case 'userDelete': {
+        const actor = requireAuth_(b, ['admin']);
+        const res = apiUserDelete_(b, actor);
+        audit_('userDelete', actor, 'ลบบุคลากร #' + clean_(b.id));
+        return res;
+      }
 
       /* ---- committee ---- */
       case 'committeeList':
@@ -54,10 +73,18 @@ function handleAction_(action, b) {
       case 'committeeGet':
         requireAuth_(b, ['admin', 'staff']);
         return apiCommitteeGet_(b);
-      case 'committeeSave':
-        return apiCommitteeSave_(b, requireAuth_(b, ['admin']));
-      case 'committeeDelete':
-        return apiCommitteeDelete_(b, requireAuth_(b, ['admin']));
+      case 'committeeSave': {
+        const actor = requireAuth_(b, ['admin']);
+        const res = apiCommitteeSave_(b, actor);
+        audit_('committeeSave', actor, 'บันทึกกรรมการ #' + clean_(b.id));
+        return res;
+      }
+      case 'committeeDelete': {
+        const actor = requireAuth_(b, ['admin']);
+        const res = apiCommitteeDelete_(b, actor);
+        audit_('committeeDelete', actor, 'ลบกรรมการ #' + clean_(b.id));
+        return res;
+      }
       case 'signature':
         requireAuth_(b);
         return apiSignature_(b);
@@ -66,24 +93,39 @@ function handleAction_(action, b) {
       case 'settingsList':
         requireAuth_(b);
         return apiSettingsList_();
-      case 'settingSave':
-        requireAuth_(b, ['admin']);
-        return apiSettingSave_(b);
+      case 'settingSave': {
+        const actor = requireAuth_(b, ['admin']);
+        const res = apiSettingSave_(b);
+        audit_('settingSave', actor, 'ตั้งค่า ' + clean_(b.k));
+        return res;
+      }
       case 'fiscalList':
         requireAuth_(b);
         return apiFiscalList_();
-      case 'fiscalSave':
-        requireAuth_(b, ['admin']);
-        return apiFiscalSave_(b);
-      case 'fiscalActivate':
-        requireAuth_(b, ['admin']);
-        return apiFiscalActivate_(b);
-      case 'fiscalToggle':
-        requireAuth_(b, ['admin']);
-        return apiFiscalToggle_(b);
-      case 'fiscalDelete':
-        requireAuth_(b, ['admin']);
-        return apiFiscalDelete_(b);
+      case 'fiscalSave': {
+        const actor = requireAuth_(b, ['admin']);
+        const res = apiFiscalSave_(b);
+        audit_('fiscalSave', actor, 'บันทึกปีงบ ' + clean_(b.year_name));
+        return res;
+      }
+      case 'fiscalActivate': {
+        const actor = requireAuth_(b, ['admin']);
+        const res = apiFiscalActivate_(b);
+        audit_('fiscalActivate', actor, 'ตั้งปีงบ #' + clean_(b.id) + ' เป็น active');
+        return res;
+      }
+      case 'fiscalToggle': {
+        const actor = requireAuth_(b, ['admin']);
+        const res = apiFiscalToggle_(b);
+        audit_('fiscalToggle', actor, 'สวิตช์ ' + clean_(b.field) + ' ปีงบ #' + clean_(b.id));
+        return res;
+      }
+      case 'fiscalDelete': {
+        const actor = requireAuth_(b, ['admin']);
+        const res = apiFiscalDelete_(b);
+        audit_('fiscalDelete', actor, 'ลบปีงบ #' + clean_(b.id));
+        return res;
+      }
 
       /* ---- PA submission ---- */
       case 'paGet':

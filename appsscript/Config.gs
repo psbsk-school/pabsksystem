@@ -31,6 +31,7 @@ var CFG = {
   COMP2_ASSIGN_HEADERS: ['id', 'user_id', 'fiscal_year_id', 'part', 'evaluator_id'],
   COMP3_SCORE_HEADERS: ['id', 'user_id', 'fiscal_year_id', 'item', 'evaluator_id', 'score'],
   COMP3_ASSIGN_HEADERS: ['id', 'user_id', 'fiscal_year_id', 'item', 'evaluator_id'],
+  AUDIT_HEADERS: ['id', 'at', 'user_id', 'username', 'role', 'action', 'detail'],
 
   PREFIXES: ['นาย', 'นาง', 'นางสาว', 'เด็กชาย', 'เด็กหญิง', 'ว่าที่ร้อยตรี', 'ว่าที่ร้อยโท', 'ดร.'],
   PERSONNEL_TYPES: ['ข้าราชการ', 'พนักงานราชการ', 'ลูกจ้าง'],
@@ -43,6 +44,7 @@ var CFG = {
   SALARY_RANKS: ['ครูผู้ช่วย', 'คศ.1', 'คศ.2', 'คศ.3', 'คศ.4', 'คศ.5'],
   COMMITTEE_POSITIONS: ['ผู้อำนวยการ', 'รองผู้อำนวยการ', 'ครู', 'ศึกษานิเทศก์', 'ผู้ทรงคุณวุฒิ', 'ผู้ช่วยศาสตราจารย์', 'รองศาสตราจารย์', 'ศาสตราจารย์'],
   ROLES: ['admin', 'staff', 'teacher', 'director', 'deputy', 'committee'],
+  PROFILE_EDIT_ROLES: ['teacher', 'deputy', 'director', 'staff'],
   DASHBOARD: {
     admin: '#/dashboard', staff: '#/dashboard', teacher: '#/dashboard',
     deputy: '#/dashboard', director: '#/dashboard', committee: '#/dashboard'

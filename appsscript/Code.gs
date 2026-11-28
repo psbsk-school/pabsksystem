@@ -22,7 +22,7 @@ function handleAction_(action, b) {
   try {
     switch (action) {
       case 'health':
-        return ok_({ service: 'bskpa-api', version: '2026-11-28.14-manage-roles', at: new Date().toISOString() });
+        return ok_({ service: 'bskpa-api', version: '2026-11-28.15-no-self-eval', at: new Date().toISOString() });
 
       case 'files':
         return ok_({ files: listDriveFiles_() });
@@ -45,12 +45,6 @@ function handleAction_(action, b) {
       case 'auditList':
         requireAuth_(b, ['admin']);
         return apiAuditList_();
-
-      /* ---- Phase 2G: ประเมินตนเอง (PA 18 ข้อ) ---- */
-      case 'selfGet':
-        return apiSelfGet_(b, requireAuth_(b, SELF_ROLES));
-      case 'selfSave':
-        return apiSelfSave_(b, requireAuth_(b, SELF_ROLES));
 
       /* ---- personnel ---- */
       case 'userList':

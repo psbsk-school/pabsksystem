@@ -15,7 +15,6 @@ const SUBJECTS = ['ภาษาไทย', 'คณิตศาสตร์', '�
 const GRADES = ['อ.1', 'อ.2', 'อ.3', 'ป.1', 'ป.2', 'ป.3', 'ป.4', 'ป.5', 'ป.6'];
 const RANKS = ['ครูผู้ช่วย', 'คศ.1', 'คศ.2', 'คศ.3', 'คศ.4', 'คศ.5'];
 const PROFILE_ROLES = ['teacher', 'deputy', 'director', 'staff'];
-const SELF_ROLES = ['teacher', 'deputy', 'director'];
 const COM_POSITIONS = ['ผู้อำนวยการ', 'รองผู้อำนวยการ', 'ครู', 'ศึกษานิเทศก์', 'ผู้ทรงคุณวุฒิ', 'ผู้ช่วยศาสตราจารย์', 'รองศาสตราจารย์', 'ศาสตราจารย์'];
 const ROLES = ['admin', 'staff', 'teacher', 'director', 'deputy'];
 const ROLE_TH = { admin: 'ผู้ดูแลระบบ', staff: 'เจ้าหน้าที่', teacher: 'ครู', director: 'ผู้อำนวยการ', deputy: 'รองผู้อำนวยการ', committee: 'กรรมการ' };
@@ -144,7 +143,6 @@ function navGroups() {
   const canC2Score = user && ['teacher', 'deputy', 'director', 'admin'].indexOf(user.role) !== -1;
   const isCommittee = user && user.role === 'committee';
   const canProfile = user && PROFILE_ROLES.indexOf(user.role) !== -1;
-  const canSelf = user && SELF_ROLES.indexOf(user.role) !== -1;
   const groups = [
     { label: 'ภาพรวม', items: [
       { href: '#/dashboard', label: 'หน้าหลัก', icon: 'home' }
@@ -173,7 +171,6 @@ function navGroups() {
     { label: 'งานของฉัน', items: [
       canSubmit && { href: '#/pa', label: 'ส่ง PA', icon: 'upload' },
       canSubmit && { href: '#/results', label: 'ผลประเมิน', icon: 'award' },
-      canSelf && { href: '#/self-eval', label: 'ประเมินตนเอง', icon: 'edit' },
       canC2Score && { href: '#/comp2', label: 'ให้คะแนน อป.2', icon: 'layers' },
       canC2Score && { href: '#/comp3', label: 'ให้คะแนน อป.3', icon: 'layers' },
       isCommittee && { href: '#/committee', label: 'งานประเมิน', icon: 'clipboard' }
@@ -587,27 +584,12 @@ async function renderDashboard() {
       '</div></div>';
     }
 
-    let selfCard = '';
-    if (SELF_ROLES.indexOf(user.role) !== -1) {
-      const s = await api('selfGet');
-      selfCard = '<div class="glass-card card mb-4"><div class="card-body">' +
-        '<h5 class="card-title">✍️ ประเมินตนเอง (ข้อตกลง PA)</h5>' +
-        '<div class="small text-white-50 mb-2">ปีงบ ' + esc(s.year.year_name) + ' · ' +
-          (s.completed
-            ? 'บันทึกครบ ' + s.done + '/' + s.total_criteria + ' ข้อ · รวม <strong class="text-white">' +
-              s.total.toFixed(2) + '</strong>/100'
-            : 'ยังกรอกไม่ครบ (' + s.done + '/' + s.total_criteria + ' ข้อ)') + '</div>' +
-        '<a class="btn btn-sm btn-outline-primary" href="#/self-eval">เปิดฟอร์มประเมินตนเอง</a>' +
-      '</div></div>';
-    }
-
     let shortcuts = '<div class="d-flex flex-wrap gap-2 mb-4">';
     if (user.role === 'admin') shortcuts += '<a class="btn btn-sm btn-outline-primary" href="#/fiscal">📅 จัดการปีงบ</a>' +
       '<a class="btn btn-sm btn-outline-secondary" href="#/audit">📜 Audit Log</a>';
     if (canTrack) shortcuts += '<a class="btn btn-sm btn-outline-info" href="#/pa-tracking">📊 ติดตามการส่ง PA</a>' +
       '<a class="btn btn-sm btn-outline-warning" href="#/assign">⚖️ แต่งตั้งกรรมการ</a>';
     if (isCommittee) shortcuts += '<a class="btn btn-sm btn-outline-info" href="#/committee">📝 ประเมิน PA</a>';
-    if (SELF_ROLES.indexOf(user.role) !== -1) shortcuts += '<a class="btn btn-sm btn-outline-primary" href="#/self-eval">✍️ ประเมินตนเอง</a>';
     if (PROFILE_ROLES.indexOf(user.role) !== -1) shortcuts += '<a class="btn btn-sm btn-outline-success" href="#/profile">👤 ข้อมูลส่วนตัว</a>';
     shortcuts += '<a class="btn btn-sm btn-outline-dark" href="#/password">🔒 เปลี่ยนรหัสผ่าน</a>';
     if (!canManage && !canSubmit && !isCommittee) {
@@ -619,7 +601,7 @@ async function renderDashboard() {
       '<div class="glass-card card mb-4"><div class="card-body">' +
         '<h5 class="card-title">' + esc(st.school_name || 'bskpa-system') + '</h5>' +
         '<div class="text-white-50 small">' + esc(st.affiliation || '') + '</div>' +
-      '</div></div>' + paCard + selfCard + committeeCard + shortcuts + counts;
+      '</div></div>' + paCard + committeeCard + shortcuts + counts;
   } catch (err) {
     box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
   }
@@ -1757,128 +1739,6 @@ async function renderEvalForm(subId, round) {
         msg('บันทึกแล้ว — ส่วนที่ 1: ' + out.part1_score.toFixed(2) + '/60 · ส่วนที่ 2: ' +
           out.part2_score.toFixed(2) + '/40 · รวม ' + out.score.toFixed(2) + '/100 ' +
           (out.passed ? '✓ ผ่านเกณฑ์' : '✗ ไม่ผ่านเกณฑ์'));
-      } catch (err) { msg(err.message, 'danger'); }
-    });
-  } catch (err) {
-    box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
-  }
-}
-
-/* ---------- Phase 2G: ประเมินตนเอง (PA 18 ข้อ) ---------- */
-async function renderSelfEval(year) {
-  layout('ประเมินตนเอง (ข้อตกลง PA)', '<div id="selfBox">กำลังโหลด…</div>');
-  const box = document.getElementById('selfBox');
-  try {
-    const r = await api('selfGet', { year: year || 0 });
-    const levels = r.levels || {};
-    const sections = r.track === 'executive'
-      ? { '1': 'ด้านที่ 1 ด้านการบริหารวิชาการและความเป็นผู้นำทางวิชาการ',
-          '2': 'ด้านที่ 2 ด้านการบริหารจัดการสถานศึกษา',
-          '3': 'ด้านที่ 3 ด้านการบริหารการเปลี่ยนแปลงเชิงกลยุทธ์และนวัตกรรม',
-          '4': 'ด้านที่ 4 ด้านการบริหารงานชุมชนและเครือข่าย',
-          '5': 'ด้านที่ 5 ด้านการพัฒนาตนเองและวิชาชีพ' }
-      : { '1': 'ด้านที่ 1 ด้านการจัดการเรียนรู้',
-          '2': 'ด้านที่ 2 ด้านการส่งเสริมและสนับสนุนการจัดการเรียนรู้',
-          '3': 'ด้านที่ 3 ด้านการพัฒนาตนเองและวิชาชีพ' };
-
-    const critCards = function (part) {
-      let html = '';
-      let lastSec = '';
-      r.criteria.filter(function (c) { return c.part === part; }).forEach(function (c) {
-        const sec = String(c.code).split('.')[0];
-        if (part === 1 && sec !== lastSec) {
-          lastSec = sec;
-          html += '<h6 class="mt-3 text-info">' + esc(sections[sec] || '') + '</h6>';
-        }
-        const radios = [1, 2, 3, 4].map(function (lv) {
-          const id = 'self' + c.id + '_' + lv;
-          return '<input type="radio" class="btn-check self-radio" name="self' + c.id + '" id="' + id + '" ' +
-            'data-cid="' + c.id + '" data-part="' + part + '" data-max="' + c.max_points + '" value="' + lv + '"' +
-            (Number(levels[String(c.id)]) === lv ? ' checked' : '') + ' required>' +
-            '<label class="btn btn-outline-' + (part === 1 ? 'primary' : 'success') + ' btn-sm" for="' + id + '">' + lv + '</label>';
-        }).join('');
-        html += '<div class="border rounded p-2 mb-2"><div class="fw-bold">' + esc(c.code + ' ' + c.title) +
-          (part === 2 ? ' <span class="badge text-bg-secondary">เต็ม ' + c.max_points + '</span>' : '') + '</div>' +
-          '<div class="btn-group mt-1" role="group">' + radios + '</div></div>';
-      });
-      return html;
-    };
-
-    const past = (r.years || []).filter(function (y) { return y.id !== r.year.id; });
-    const yl = [r.year].concat(past);
-    const yearSel = '<select class="form-select form-select-sm w-auto" id="selfYear">' +
-      yl.map(function (y) {
-        return '<option value="' + y.id + '"' + (y.id === r.year.id ? ' selected' : '') + '>' +
-          esc(y.year_name + (y.is_active ? ' (active)' : '')) + '</option>';
-      }).join('') + '</select>';
-
-    box.innerHTML = '<div class="glass-card card mb-3"><div class="card-body">' +
-      '<h5 class="card-title mb-1">✍️ ประเมินตนเอง — ' + esc(user.name) + '</h5>' +
-      '<div class="small text-white-50">ปีงบ ' + esc(r.year.year_name) + ' · ' + esc(r.track_label) +
-        ' · ' + esc(r.done + '/' + r.total_criteria) + ' ข้อ' +
-        (r.updated_at ? ' · บันทึกเมื่อ ' + esc(r.updated_at.slice(0, 16).replace('T', ' ')) : '') + '</div>' +
-      '<div class="d-flex flex-wrap gap-2 mt-2">' + yearSel +
-        '<button class="btn btn-sm btn-outline-light no-print" type="button" id="selfPrint">🖨️ พิมพ์</button>' +
-      '</div></div></div>' +
-      '<form id="selfF">' +
-        '<div class="glass-card card mb-3"><div class="card-header"><strong>ส่วนที่ 1: มาตรฐานตำแหน่ง (60 คะแนน)</strong>' +
-          '<br><small>ระดับ 1–4 ทุกข้อ · คะแนนข้อ = ระดับ ÷ 4 × คะแนนเต็มข้อ</small></div>' +
-          '<div class="card-body p-3">' + critCards(1) + '</div></div>' +
-        '<div class="glass-card card mb-3"><div class="card-header"><strong>ส่วนที่ 2: ประเด็นท้าทาย (40 คะแนน)</strong></div>' +
-          '<div class="card-body p-3">' + critCards(2) + '</div></div>' +
-        '<div class="glass-card card mb-3 border-info"><div class="card-body p-3 d-flex flex-wrap align-items-center gap-3">' +
-          '<div>ส่วนที่ 1: <strong id="selfP1">0.00</strong> / 60</div>' +
-          '<div>ส่วนที่ 2: <strong id="selfP2">0.00</strong> / 40</div>' +
-          '<div class="fs-5">รวม: <strong id="selfTotal">0.00</strong> / 100</div>' +
-          '<div id="selfVerdict" class="fw-bold"></div>' +
-          '<button class="btn btn-primary ms-auto no-print" type="submit">💾 บันทึกประเมินตนเอง</button>' +
-          '<a class="btn btn-outline-secondary no-print" href="#/dashboard">กลับ</a>' +
-        '</div></div>' +
-      '</form>';
-
-    document.getElementById('selfYear').addEventListener('change', function () {
-      renderSelfEval(parseInt(this.value, 10) || 0);
-    });
-    document.getElementById('selfPrint').addEventListener('click', function () { window.print(); });
-
-    const form = document.getElementById('selfF');
-    const calc = function () {
-      let p1 = 0, p2 = 0, done = 0, total = 0;
-      form.querySelectorAll('.self-radio').forEach(function (el) {
-        const max = parseFloat(el.dataset.max) || 0;
-        total++;
-        if (el.checked) {
-          const pts = parseInt(el.value, 10) / 4 * max;
-          done++;
-          if (el.dataset.part === '1') p1 += pts; else p2 += pts;
-        }
-      });
-      document.getElementById('selfP1').textContent = p1.toFixed(2);
-      document.getElementById('selfP2').textContent = p2.toFixed(2);
-      document.getElementById('selfTotal').textContent = (p1 + p2).toFixed(2);
-      const v = document.getElementById('selfVerdict');
-      if (done < total / 4) {
-        v.textContent = 'รอการประเมิน (' + done + '/' + total / 4 + ' ข้อ)';
-        v.className = 'fw-bold text-white-50';
-      } else {
-        v.textContent = '✓ ครบทุกข้อ — พร้อมบันทึก';
-        v.className = 'fw-bold text-success';
-      }
-    };
-    form.addEventListener('change', calc);
-    calc();
-
-    form.addEventListener('submit', async function (e) {
-      e.preventDefault();
-      const out = {};
-      form.querySelectorAll('.self-radio:checked').forEach(function (el) {
-        out[el.dataset.cid] = parseInt(el.value, 10);
-      });
-      try {
-        const s = await api('selfSave', { year: r.year.id, levels: out });
-        await renderSelfEval(s.year.id);
-        msg('บันทึกประเมินตนเองแล้ว — ส่วนที่ 1: ' + s.part1_score.toFixed(2) + '/60 · ส่วนที่ 2: ' +
-          s.part2_score.toFixed(2) + '/40 · รวม ' + s.total.toFixed(2) + '/100');
       } catch (err) { msg(err.message, 'danger'); }
     });
   } catch (err) {
@@ -3908,13 +3768,6 @@ async function route() {
         return;
       }
       return await renderProfile();
-    }
-    if (page === 'self-eval') {
-      if (SELF_ROLES.indexOf(user.role) === -1) {
-        layout('ไม่มีสิทธิ์', '<div class="alert alert-danger">เฉพาะครู / รองผอ. / ผอ. ที่ประเมินตนเองได้</div>');
-        return;
-      }
-      return await renderSelfEval(parseInt(parts[1], 10) || 0);
     }
     if (page === 'password') return renderPasswordChange();
     if (page === 'audit') {

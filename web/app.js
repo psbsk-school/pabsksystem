@@ -108,78 +108,176 @@ async function api(action, payload) {
   return data;
 }
 
-function accent(role) {
-  return ({ admin: 'bg-dark', staff: 'bg-primary', teacher: 'bg-success',
-    director: 'bg-info', deputy: 'bg-warning', committee: 'bg-secondary' })[role] || 'bg-dark';
+/* ---------- navigation: minimal sidebar (desktop) + topbar (mobile) ---------- */
+const NAV_ICONS = {
+  home: '<path d="M3 10.6 12 3l9 7.6"/><path d="M5.5 9.4V21h13V9.4"/><path d="M9.5 21v-6h5v6"/>',
+  users: '<circle cx="9" cy="8" r="3.1"/><path d="M3.6 20c0-3.1 2.4-5 5.4-5s5.4 1.9 5.4 5"/><path d="M16 5.6a3 3 0 0 1 0 5.4"/><path d="M17.4 14.6c2 .7 3 2.3 3 4.4"/>',
+  userCheck: '<circle cx="10" cy="8" r="3.1"/><path d="M4 20c0-3 2.7-5 6-5 .9 0 1.8.2 2.6.5"/><path d="m15 17 2 2 4-4"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  chart: '<path d="M4 20V4M4 20h16"/><path d="m7 15 4-5 3 3 5-7"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>',
+  file: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/><path d="M9 12h7M9 16h7"/>',
+  activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  upload: '<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+  award: '<circle cx="12" cy="9" r="5"/><path d="m8.5 13-2 8 5.5-3 5.5 3-2-8"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13 7 4 4"/>',
+  clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2"/><path d="M9 10h6M9 14h6M9 18h4"/>',
+  userCircle: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.6 19c.8-2.3 2.9-3.5 5.4-3.5s4.6 1.2 5.4 3.5"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8 2 2-2 2 2 2-3 3-2-2-2 2"/>',
+  history: '<path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M3.5 4v4h4"/><path d="M12 8v4l3 2"/>',
+  panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  logout: '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="m14 8 4 4-4 4"/><path d="M18 12H9"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>'
+};
+
+function ico(name) {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    (NAV_ICONS[name] || NAV_ICONS.home) + '</svg>';
 }
 
-function navbar() {
+function navGroups() {
   const canManage = user && ['admin', 'staff'].indexOf(user.role) !== -1;
   const isAdmin = user && user.role === 'admin';
   const canTrack = user && ['admin', 'staff'].indexOf(user.role) !== -1;
   const canSubmit = user && ['teacher', 'deputy'].indexOf(user.role) !== -1;
   const canC2Score = user && ['teacher', 'deputy', 'director', 'admin'].indexOf(user.role) !== -1;
-  const canC3Score = canC2Score;
   const isCommittee = user && user.role === 'committee';
   const canProfile = user && PROFILE_ROLES.indexOf(user.role) !== -1;
   const canSelf = user && SELF_ROLES.indexOf(user.role) !== -1;
-  return '' +
-    '<nav class="navbar navbar-expand-lg navbar-dark ' + accent(user.role) + '">' +
-      '<div class="container-fluid">' +
-        '<a class="navbar-brand" href="#/dashboard">bskpa-system</a>' +
-        '<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">' +
-          '<span class="navbar-toggler-icon"></span></button>' +
-        '<div class="collapse navbar-collapse" id="nav">' +
-          '<ul class="navbar-nav me-auto">' +
-            '<li class="nav-item"><a class="nav-link" href="#/dashboard">หน้าหลัก</a></li>' +
-            (canManage ? '<li class="nav-item"><a class="nav-link" href="#/personnel">บุคลากร</a></li>' +
-              '<li class="nav-item"><a class="nav-link" href="#/committees">กรรมการ</a></li>' : '') +
-            (isAdmin ? '<li class="nav-item"><a class="nav-link" href="#/fiscal">ปีงบ</a></li>' : '') +
-            (canTrack ? '<li class="nav-item"><a class="nav-link" href="#/pa-tracking">ติดตาม PA</a></li>' +
-              '<li class="nav-item"><a class="nav-link" href="#/assign">แต่งตั้งกรรมการ</a></li>' +
-              '<li class="nav-item"><a class="nav-link" href="#/comp2-assign">แต่งตั้ง อป.2</a></li>' +
-              '<li class="nav-item"><a class="nav-link" href="#/comp2-overview">ภาพรวม อป.2</a></li>' +
-              '<li class="nav-item"><a class="nav-link" href="#/comp3-assign">แต่งตั้ง อป.3</a></li>' +
-              '<li class="nav-item"><a class="nav-link" href="#/comp3-overview">ภาพรวม อป.3</a></li>' +
-              '<li class="nav-item dropdown"><a class="nav-link dropdown-toggle" href="#" role="button" ' +
-                'data-bs-toggle="dropdown">รายงาน</a><ul class="dropdown-menu dropdown-menu-dark">' +
-                '<li><a class="dropdown-item" href="#/pa3-report">PA 3</a></li>' +
-                '<li><a class="dropdown-item" href="#/sum3-report">SUM3</a></li>' +
-                '<li><a class="dropdown-item" href="#/summary-3comp">สรุป 3 องค์</a></li>' +
-                '<li><a class="dropdown-item" href="#/promotion-report">เลื่อนขั้น</a></li>' +
-                '<li><a class="dropdown-item" href="#/assign-report">สถานะแต่งตั้ง</a></li>' +
-                '</ul></li>' +
-              (user.role === 'staff' ? '<li class="nav-item"><a class="nav-link" href="#/progress">ติดตาม Progress</a></li>' : '') : '') +
-            (canSubmit ? '<li class="nav-item"><a class="nav-link" href="#/pa">ส่ง PA</a></li>' +
-              '<li class="nav-item"><a class="nav-link" href="#/results">ผลประเมิน</a></li>' : '') +
-            (canSelf ? '<li class="nav-item"><a class="nav-link" href="#/self-eval">ประเมินตนเอง</a></li>' : '') +
-            (canC2Score ? '<li class="nav-item"><a class="nav-link" href="#/comp2">ให้คะแนน อป.2</a></li>' : '') +
-            (canC3Score ? '<li class="nav-item"><a class="nav-link" href="#/comp3">ให้คะแนน อป.3</a></li>' : '') +
-            (isCommittee ? '<li class="nav-item"><a class="nav-link" href="#/committee">งานประเมิน</a></li>' : '') +
-            (canProfile ? '<li class="nav-item"><a class="nav-link" href="#/profile">ข้อมูลส่วนตัว</a></li>' : '') +
-            '<li class="nav-item"><a class="nav-link" href="#/password">เปลี่ยนรหัสผ่าน</a></li>' +
-            (isAdmin ? '<li class="nav-item"><a class="nav-link" href="#/audit">Audit Log</a></li>' : '') +
-          '</ul>' +
-          '<div class="d-flex align-items-center gap-2">' +
-            '<span class="navbar-text small text-white-50">' + esc(user.name) + ' · ' + esc(ROLE_TH[user.role] || user.role) + '</span>' +
-            '<button class="btn btn-outline-light btn-sm" id="logoutBtn">ออกจากระบบ</button>' +
-          '</div>' +
-        '</div>' +
-      '</div>' +
-    '</nav>';
+  const groups = [
+    { label: 'ภาพรวม', items: [
+      { href: '#/dashboard', label: 'หน้าหลัก', icon: 'home' }
+    ] },
+    { label: 'บริหาร', items: [
+      canManage && { href: '#/personnel', label: 'บุคลากร', icon: 'users' },
+      canManage && { href: '#/committees', label: 'กรรมการ', icon: 'clipboard' },
+      isAdmin && { href: '#/fiscal', label: 'ปีงบ', icon: 'calendar' },
+      canTrack && { href: '#/pa-tracking', label: 'ติดตาม PA', icon: 'chart' },
+      canTrack && { href: '#/assign', label: 'แต่งตั้งกรรมการ', icon: 'userCheck' },
+      canTrack && { href: '#/comp2-assign', label: 'แต่งตั้ง อป.2', icon: 'layers' },
+      canTrack && { href: '#/comp2-overview', label: 'ภาพรวม อป.2', icon: 'layers' },
+      canTrack && { href: '#/comp3-assign', label: 'แต่งตั้ง อป.3', icon: 'layers' },
+      canTrack && { href: '#/comp3-overview', label: 'ภาพรวม อป.3', icon: 'layers' }
+    ].filter(Boolean) },
+    { label: 'รายงาน', items: [
+      canTrack && { href: '#/pa3-report', label: 'PA 3', icon: 'file' },
+      canTrack && { href: '#/sum3-report', label: 'SUM3', icon: 'file' },
+      canTrack && { href: '#/summary-3comp', label: 'สรุป 3 องค์', icon: 'file' },
+      canTrack && { href: '#/promotion-report', label: 'เลื่อนขั้น', icon: 'file' },
+      canTrack && { href: '#/assign-report', label: 'สถานะแต่งตั้ง', icon: 'file' },
+      user.role === 'staff' && { href: '#/progress', label: 'ติดตาม Progress', icon: 'activity' }
+    ].filter(Boolean) },
+    { label: 'งานของฉัน', items: [
+      canSubmit && { href: '#/pa', label: 'ส่ง PA', icon: 'upload' },
+      canSubmit && { href: '#/results', label: 'ผลประเมิน', icon: 'award' },
+      canSelf && { href: '#/self-eval', label: 'ประเมินตนเอง', icon: 'edit' },
+      canC2Score && { href: '#/comp2', label: 'ให้คะแนน อป.2', icon: 'layers' },
+      canC2Score && { href: '#/comp3', label: 'ให้คะแนน อป.3', icon: 'layers' },
+      isCommittee && { href: '#/committee', label: 'งานประเมิน', icon: 'clipboard' }
+    ].filter(Boolean) },
+    { label: 'บัญชี', items: [
+      canProfile && { href: '#/profile', label: 'ข้อมูลส่วนตัว', icon: 'userCircle' },
+      { href: '#/password', label: 'เปลี่ยนรหัสผ่าน', icon: 'key' },
+      isAdmin && { href: '#/audit', label: 'Audit Log', icon: 'history' }
+    ].filter(Boolean) }
+  ];
+  return groups.filter(function (g) { return g.items.length; });
 }
 
+function navCurrent_() {
+  const p = (location.hash || '#/dashboard').replace(/^#\/?/, '').split('/')[0] || 'dashboard';
+  if (p === 'eval') return '#/committee';
+  if (p === 'comp2-results' || p === 'comp3-results') return '#/results';
+  return '#/' + p;
+}
+
+function navbar() {
+  const cur = navCurrent_();
+  const link = function (it) {
+    const on = it.href === cur;
+    return '<a class="pa-link' + (on ? ' active' : '') + '" href="' + it.href + '"' +
+      (on ? ' aria-current="page"' : '') + ' title="' + esc(it.label) + '">' +
+      ico(it.icon) + '<span>' + esc(it.label) + '</span></a>';
+  };
+  let nav = '<div class="pa-nav">' +
+    '<button class="pa-nav-row" id="navCollapse" type="button" title="ยุบ / ขยายเมนู">' +
+      ico('panel') + '<span>ยุบ / ขยายเมนู</span></button>';
+  navGroups().forEach(function (g) {
+    nav += '<div class="pa-group"><div class="pa-group-label">' + esc(g.label) + '</div>' +
+      g.items.map(link).join('') + '</div>';
+  });
+  nav += '<div class="pa-group pa-group-last">' +
+    '<button class="pa-nav-row" id="logoutBtn" type="button" title="ออกจากระบบ">' +
+      ico('logout') + '<span>ออกจากระบบ</span></button></div></div>';
+
+  const initial = String(user.name || '?').trim().charAt(0) || '?';
+  return '<aside class="pa-sidebar" id="paSidebar" aria-label="เมนูหลัก">' +
+      '<div class="pa-sidebar-head"><a class="pa-brand" href="#/dashboard" title="bskpa-system">' +
+        '<span class="pa-logo">PA</span><span class="pa-brand-txt">bskpa<span>system</span></span></a></div>' +
+      nav +
+      '<div class="pa-sidebar-foot"><span class="pa-avatar" id="navAvatar">' + esc(initial) + '</span>' +
+        '<span class="pa-user-meta"><strong>' + esc(user.name) + '</strong><small>' +
+          esc(ROLE_TH[user.role] || user.role) + '</small></span></div>' +
+    '</aside>';
+}
+
+let navEscBound = false;
 function layout(title, body) {
-  app.innerHTML = navbar() +
-    '<main class="container-fluid px-4 py-4">' +
-      '<h2 class="mb-3">' + esc(title) + '</h2>' +
-      '<div id="msgbox"></div>' + body +
-    '</main>';
+  const collapsed = localStorage.getItem('bskpa_nav_collapsed') === '1';
+  app.innerHTML = '<div class="pa-shell" data-role="' + esc(user.role) + '" data-collapsed="' +
+      (collapsed ? '1' : '0') + '">' +
+    navbar() +
+    '<div class="pa-backdrop" id="navBackdrop"></div>' +
+    '<div class="pa-content">' +
+      '<header class="pa-topbar">' +
+        '<button class="pa-icon-btn" id="navOpen" type="button" aria-label="เปิดเมนู" aria-expanded="false">' +
+          ico('menu') + '</button>' +
+        '<a class="pa-topbar-brand" href="#/dashboard">bskpa<span>system</span></a>' +
+        '<span class="pa-topbar-role">' + esc(ROLE_TH[user.role] || user.role) + '</span>' +
+      '</header>' +
+      '<main class="pa-page container-fluid px-3 px-lg-4 py-4">' +
+        '<div class="pa-page-head"><h1 class="pa-page-title">' + esc(title) + '</h1></div>' +
+        '<div id="msgbox"></div>' + body +
+      '</main>' +
+    '</div>' +
+  '</div>';
+
+  const shell = app.querySelector('.pa-shell');
+  const openBtn = document.getElementById('navOpen');
+  const closeNav = function () {
+    shell.classList.remove('nav-open');
+    openBtn.setAttribute('aria-expanded', 'false');
+  };
   document.getElementById('logoutBtn').addEventListener('click', async function () {
     try { await api('logout'); } catch (e) {}
     clearSession();
     location.hash = '#/login';
   });
+  document.getElementById('navCollapse').addEventListener('click', function () {
+    const v = shell.dataset.collapsed !== '1';
+    shell.dataset.collapsed = v ? '1' : '0';
+    localStorage.setItem('bskpa_nav_collapsed', v ? '1' : '0');
+    closeNav();
+  });
+  openBtn.addEventListener('click', function () {
+    const open = !shell.classList.contains('nav-open');
+    shell.classList.toggle('nav-open', open);
+    openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  document.getElementById('navBackdrop').addEventListener('click', closeNav);
+  shell.querySelectorAll('.pa-sidebar a[href^="#/"]').forEach(function (a) {
+    a.addEventListener('click', closeNav);
+  });
+  if (!navEscBound) {
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        const open = document.querySelector('.pa-shell.nav-open');
+        if (open) { open.classList.remove('nav-open'); const b = document.getElementById('navOpen'); if (b) b.setAttribute('aria-expanded', 'false'); }
+      }
+    });
+    navEscBound = true;
+  }
 }
 
 /* ---------- login ---------- */
@@ -338,8 +436,12 @@ async function renderProfile() {
         });
         user = res.user;
         localStorage.setItem(LS_USER, JSON.stringify(user));
-        const nav = document.querySelector('.navbar-text');
-        if (nav) nav.textContent = user.name + ' · ' + (ROLE_TH[user.role] || user.role);
+        const navName = document.querySelector('.pa-user-meta strong');
+        if (navName) navName.textContent = user.name;
+        const navRole = document.querySelector('.pa-user-meta small');
+        if (navRole) navRole.textContent = ROLE_TH[user.role] || user.role;
+        const navAvatar = document.getElementById('navAvatar');
+        if (navAvatar) navAvatar.textContent = String(user.name || '?').trim().charAt(0) || '?';
         msg('บันทึกข้อมูลส่วนตัวเรียบร้อย', 'success');
       } catch (err) { msg(err.message, 'danger'); }
       finally { btn.disabled = false; btn.textContent = 'บันทึกข้อมูลส่วนตัว'; }

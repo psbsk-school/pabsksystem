@@ -34,7 +34,7 @@ function apiLogin_(b) {
     created_at: new Date(now).toISOString()
   });
 
-  return ok_({ token: token, user: withManagerFlag_(found) });
+  return ok_({ token: token, user: publicUser_(found) });
 }
 
 function requireAuth_(b, roles) {
@@ -63,7 +63,7 @@ function requireAuth_(b, roles) {
 
 function apiMe_(b) {
   var u = requireAuth_(b);
-  return ok_({ user: withManagerFlag_(u) });
+  return ok_({ user: u });
 }
 
 function apiLogout_(b) {

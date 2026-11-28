@@ -23,7 +23,7 @@
 - **comp3_assignments (1988)**: user_id, fiscal_year_id, item, evaluator_id. UNIQUE 4 คอลัมน์.
 - **settings (2 keys)**: `school_name`=โรงเรียนบ้านสุไหงโก-ลก, `affiliation`=สพป.นราธิวาส เขต 2 (ใช้ในฟอร์ม PA3).
 - **ไฟล์ SQL**: database.sql (ฐาน) + database_{users,committee,assign,fiscal,view,role,salary,settings,comp2,comp2_assign,comp2_v2,comp3,comp3_assign}.sql (รันแล้วทุกไฟล์).
-- **ข้อมูล**: roles = admin1/staff1/teacher102/director1/deputy3/committee40. ลายเซ็นจริง 3 ไฟล์ใน uploads/signatures/. **ฝั่ง Apps Script เพิ่ม Sheet ใหม่ `staff_grants` (Phase 2H) สำหรับกำหนด staff ที่ได้รับแต่งตั้ง — ไม่มีตารางนี้ใน MariaDB เดิม**
+- **ข้อมูล**: roles = admin1/staff1/teacher102/director1/deputy3/committee40. ลายเซ็นจริง 3 ไฟล์ใน uploads/signatures/.
 
 ## 3. สูตรคำนวณ (ห้ามเปลี่ยนโดยไม่ถาม)
 - **PA (องค์ประกอบที่ 1)**: points = level/4 × max_points; ส่วนที่ 1 รวม 60, ส่วนที่ 2 รวม 40 (P2-1=20,P2-2=10,P2-3=10); รวม /100. **ผ่าน = ภาระงานตาม ก.ค.ศ. และกรรมการแต่ละคน ≥70** (ตัดสินรายกรรมการ).
@@ -51,7 +51,7 @@
 
 ## 6. เมทริกซ์สิทธิ์ (สรุป)
 - admin: ทุกอย่าง.
-- staff: directory, tracking, progress, settings, pa3/sum3/summary/promotion reports, comp2/comp3 overviews (อ่าน), **แต่งตั้งทั้ง 4 หน้า (assign_committees, assign_comp2, assign_comp3)** + assign_report. **เฉพาะ staff ที่ admin กำหนดใน `staff_grants`:** แก้บุคลากร (role=teacher) / กรรมการได้เฉพาะรายที่ระบุ และเฉพาะฟิลด์ปลอดภัย (ชื่อ, วิทยฐานะ, กลุ่มงาน/สาระ/ชั้น/ห้อง, เงินเดือน, ตำแหน่งกรรมการ). ทำไม่ได้เสมอ: เพิ่ม/ลบ, เปลี่ยนเลขบัตร/username/role/status/ตำแหน่งหัวหน้า/รหัสผ่าน/ลายเซ็น, ปีงบ, fiscal, import, delete, reset รหัส, ให้คะแนน (comp2.php/comp3.php/evaluate.php บล็อก).
+- staff: directory, tracking, progress, settings, pa3/sum3/summary/promotion reports, comp2/comp3 overviews (อ่าน), **แต่งตั้งทั้ง 4 หน้า (assign_committees, assign_comp2, assign_comp3)** + assign_report. ทำไม่ได้: CRUD บุคลากร/กรรมการ, ปีงบ, fiscal, import, delete, reset รหัส, ให้คะแนน (comp2.php/comp3.php/evaluate.php บล็อก).
 - teacher/deputy: ส่ง PA, ดูผล (ตามสวิตช์), profile, comp2/comp3 desk (เฉพาะที่ได้รับแต่งตั้ง + ตรงกติกา).
 - director: profile, comp2/comp3 desk (ตามสิทธิ์), dashboard.
 - committee: dashboard งานที่ได้รับมอบหมาย + evaluate (ต้องถูกแต่งตั้ง + รอบเปิด).

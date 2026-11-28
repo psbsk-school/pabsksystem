@@ -22,7 +22,7 @@ function handleAction_(action, b) {
   try {
     switch (action) {
       case 'health':
-        return ok_({ service: 'bskpa-api', version: '2026-11-28.13-staff-grants', at: new Date().toISOString() });
+        return ok_({ service: 'bskpa-api', version: '2026-11-28.12-phase2g', at: new Date().toISOString() });
 
       case 'files':
         return ok_({ files: listDriveFiles_() });
@@ -52,19 +52,17 @@ function handleAction_(action, b) {
       case 'selfSave':
         return apiSelfSave_(b, requireAuth_(b, SELF_ROLES));
 
-      /* ---- personnel (admin หรือ staff ที่ได้รับแต่งตั้งเท่านั้น) ---- */
-      case 'userList': {
-        const actor = requireAuth_(b, ['admin', 'staff']);
-        return apiUserList_(b, actor);
-      }
-      case 'userGet': {
-        const actor = requireAuth_(b, ['admin', 'staff']);
-        return apiUserGet_(b, actor);
-      }
+      /* ---- personnel ---- */
+      case 'userList':
+        requireAuth_(b, ['admin', 'staff', 'director', 'deputy']);
+        return apiUserList_(b);
+      case 'userGet':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiUserGet_(b);
       case 'userSave': {
-        const actor = requireAuth_(b, ['admin', 'staff']);
+        const actor = requireAuth_(b, ['admin']);
         const res = apiUserSave_(b, actor);
-        audit_('userSave', actor, actor.role + ' บันทึกบุคลากร #' + clean_(b.id));
+        audit_('userSave', actor, 'บันทึกบุคลากร #' + clean_(b.id));
         return res;
       }
       case 'userDelete': {
@@ -74,19 +72,17 @@ function handleAction_(action, b) {
         return res;
       }
 
-      /* ---- committee (admin หรือ staff ที่ได้รับแต่งตั้งเท่านั้น) ---- */
-      case 'committeeList': {
-        const actor = requireAuth_(b, ['admin', 'staff']);
-        return apiCommitteeList_(b, actor);
-      }
-      case 'committeeGet': {
-        const actor = requireAuth_(b, ['admin', 'staff']);
-        return apiCommitteeGet_(b, actor);
-      }
+      /* ---- committee ---- */
+      case 'committeeList':
+        requireAuth_(b, ['admin', 'staff', 'director', 'deputy']);
+        return apiCommitteeList_(b);
+      case 'committeeGet':
+        requireAuth_(b, ['admin', 'staff']);
+        return apiCommitteeGet_(b);
       case 'committeeSave': {
-        const actor = requireAuth_(b, ['admin', 'staff']);
+        const actor = requireAuth_(b, ['admin']);
         const res = apiCommitteeSave_(b, actor);
-        audit_('committeeSave', actor, actor.role + ' บันทึกกรรมการ #' + clean_(b.id));
+        audit_('committeeSave', actor, 'บันทึกกรรมการ #' + clean_(b.id));
         return res;
       }
       case 'committeeDelete': {
@@ -96,7 +92,7 @@ function handleAction_(action, b) {
         return res;
       }
       case 'signature':
-        requireAuth_(b, ['admin', 'staff']);
+        requireAuth_(b);
         return apiSignature_(b);
 
       /* ---- settings / fiscal ---- */
@@ -222,38 +218,16 @@ function handleAction_(action, b) {
         requireAuth_(b, ['admin', 'staff']);
         return apiReportData_(b);
 
-      /* ---- admin diagnostics + Phase 2H staff grants ---- */
+      /* ---- admin diagnostics ---- */
       case 'adminCounts':
         requireAuth_(b, ['admin']);
         return ok_({ counts: adminCounts_() });
-      case 'grantList': {
-        const actor = requireAuth_(b, ['admin']);
-        return apiGrantList_(b, actor);
-      }
-      case 'grantAdd': {
-        const actor = requireAuth_(b, ['admin']);
-        const res = apiGrantAdd_(b, actor);
-        audit_('grantAdd', actor, 'ให้ staff #' + clean_(b.staff_id) + ' จัดการ #' +
-          clean_(b.target_id) + ' (' + clean_(b.scope) + ')');
-        return res;
-      }
-      case 'grantRemove': {
-        const actor = requireAuth_(b, ['admin']);
-        const res = apiGrantRemove_(b);
-        audit_('grantRemove', actor, 'ถอนสิทธิ์ #' + clean_(b.id));
-        return res;
-      }
 
       /* ---- one-time migration / admin append import ---- */
       case 'adminImport':
         return apiAdminImport_(b);
-      case 'adminUpsert': {
-        const actor = requireAuth_(b, ['admin']);
-        const res = apiAdminUpsert_(b, actor);
-        audit_('adminUpsert', actor, 'นำเข้า ' + clean_(b.table) + ' (' +
-          (Array.isArray(b.rows) ? b.rows.length : 0) + ' แถว)');
-        return res;
-      }
+      case 'adminUpsert':
+        return apiAdminUpsert_(b, requireAuth_(b, ['admin']));
 
       default:
         return fail_('ไม่พบ action: ' + clean_(action), 404);

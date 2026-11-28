@@ -3297,7 +3297,8 @@ async function renderAssignReport() {
   const keysFor = function (arr, fallback) {
     return function (p) {
       const v = fallback(p);
-      return Array.isArray(v) && v.length ? v : ['__empty'];
+      if (Array.isArray(v)) return v.length ? v : ['__empty'];
+      return [v || '__empty'];
     };
   };
   const subKeys = (data.subjects || []).concat(['__empty']);

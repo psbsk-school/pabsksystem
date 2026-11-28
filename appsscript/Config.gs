@@ -32,6 +32,8 @@ var CFG = {
   COMP3_SCORE_HEADERS: ['id', 'user_id', 'fiscal_year_id', 'item', 'evaluator_id', 'score'],
   COMP3_ASSIGN_HEADERS: ['id', 'user_id', 'fiscal_year_id', 'item', 'evaluator_id'],
   AUDIT_HEADERS: ['id', 'at', 'user_id', 'username', 'role', 'action', 'detail'],
+  // Phase 2G — ฟีเจอร์ใหม่: ต้นฉบับ PHP ไม่มีตารางเก็บ self-evaluation
+  SELF_HEADERS: ['id', 'user_id', 'fiscal_year_id', 'criterion_id', 'level', 'points', 'updated_at'],
 
   PREFIXES: ['นาย', 'นาง', 'นางสาว', 'เด็กชาย', 'เด็กหญิง', 'ว่าที่ร้อยตรี', 'ว่าที่ร้อยโท', 'ดร.'],
   PERSONNEL_TYPES: ['ข้าราชการ', 'พนักงานราชการ', 'ลูกจ้าง'],

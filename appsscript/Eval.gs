@@ -84,7 +84,8 @@ function adminCounts_() {
     comp2_scores: CFG.COMP2_SCORE_HEADERS,
     comp2_assignments: CFG.COMP2_ASSIGN_HEADERS,
     comp3_scores: CFG.COMP3_SCORE_HEADERS,
-    comp3_assignments: CFG.COMP3_ASSIGN_HEADERS
+    comp3_assignments: CFG.COMP3_ASSIGN_HEADERS,
+    self_evaluations: CFG.SELF_HEADERS
   };
   var out = {};
   Object.keys(map).forEach(function (k) { out[k] = table_(k, map[k]).length; });

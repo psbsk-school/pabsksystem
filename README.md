@@ -47,7 +47,7 @@
 `comp2_assignments` 306, `comp2_scores` 266, `comp3_assignments` 1987, `comp3_scores` 54
 (กรองแถวประวัติผิดกติกา 1 แถว: user 3 ← evaluator 65 ข้อ 10)
 
-Backend: Apps Script v26 · health `2026-11-28.10-phase2e` · Frontend `app.js?v=16`
+Backend: Apps Script v26 · health `2026-11-28.10-phase2e` · Frontend `app.js?v=17`
 รายงานทั้ง 6 หน้าเป็น **read-only** (action `reportData`, เฉพาะ admin/staff; `progress` เฉพาะ staff) — ไม่เพิ่มตาราง ไม่ย้ายข้อมูล
 
 เฟสถัดไป: 2F (รอคำสั่ง)

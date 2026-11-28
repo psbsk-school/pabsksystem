@@ -2550,6 +2550,7 @@ const RP_SEC = ['', '๑. ด้านการจัดการเรียน
   '๓. ด้านการพัฒนาตนเองและพัฒนาวิชาชีพ'];
 let rpState = { year: 0, round: 1, uid: 0, all: false, sig: true, tabs: {} };
 let rpCache = null;
+let rpLastPage = '';
 
 function rpThNum(v) {
   return String(v === null || v === undefined ? '' : v).replace(/[0-9]/g, function (d) {
@@ -3455,6 +3456,16 @@ function rpProgressPrint(rows, cells, heads) {
 async function route() {
   const parts = (location.hash || '#/login').replace(/^#\/?/, '').split('/');
   const page = parts[0] || 'login';
+
+  // เปลี่ยนหน้ารายงาน → รีเซ็ตตัวกรอง/พรีวิว (คนละหน้ากันเหมือน PHP เดิม)
+  const rpPages = ['pa3-report', 'sum3-report', 'summary-3comp',
+    'promotion-report', 'assign-report', 'progress'];
+  if (rpLastPage !== page) {
+    rpState.uid = 0;
+    rpState.all = false;
+    rpState.sig = true;
+    rpLastPage = rpPages.indexOf(page) !== -1 ? page : '';
+  }
 
   if (!token || !user) {
     if (page !== 'login') { location.hash = '#/login'; return; }

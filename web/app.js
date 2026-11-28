@@ -929,7 +929,7 @@ const POSITION_ORDER = {
   'ผู้อำนวยการ': 0, 'รองผู้อำนวยการ': 1, 'ครู': 2,
   'ครูผู้ช่วย': 3, 'ครูผู้สอน': 4, 'ครูพี่เลี้ยง': 5
 };
-let paTrackState = { year: 0, dim: 'pa', st: 'all' };
+let paTrackState = { year: 0, dim: 'pa', st: 'all', expanded: {} };
 
 function onOff(v, onText, offText) {
   return '<span class="badge ' + (v ? 'text-bg-success' : 'text-bg-secondary') + '">' +
@@ -1100,35 +1100,58 @@ async function renderPaForm() {
 
 function paGroupRows_(rows, keyFn, keys, col) {
   const out = {};
-  keys.concat(['__empty']).forEach(function (k) { out[k] = { total: 0, sent: 0 }; });
+  keys.concat(['__empty']).forEach(function (k) { out[k] = { total: 0, sent: 0, missing: [] }; });
   rows.forEach(function (r) {
     const ks = keyFn(r);
     ks.forEach(function (k) {
-      if (!out[k]) out[k] = { total: 0, sent: 0 };
+      if (!out[k]) out[k] = { total: 0, sent: 0, missing: [] };
       out[k].total++;
       if (r[col]) out[k].sent++;
+      else out[k].missing.push({ id: r.id, name: r.name });
+    });
+  });
+  Object.keys(out).forEach(function (k) {
+    out[k].missing.sort(function (a, b) {
+      return String(a.name) < String(b.name) ? -1 : (String(a.name) > String(b.name) ? 1 : 0);
     });
   });
   return out;
 }
 
-function paGroupTable_(title, data) {
+function paGroupTable_(title, data, scope) {
   let html = '<div class="glass-card card mb-3"><div class="card-header"><strong>' + esc(title) + '</strong></div>' +
     '<div class="table-responsive"><table class="table table-sm table-striped table-dark mb-0"><thead><tr>' +
       '<th>กลุ่ม</th><th class="text-end">ทั้งหมด</th><th class="text-end">ส่งแล้ว</th>' +
       '<th class="text-end">ยังไม่ส่ง</th><th style="min-width:150px">% ส่ง</th>' +
     '</tr></thead><tbody>';
-  Object.keys(data).forEach(function (k) {
+  Object.keys(data).forEach(function (k, idx) {
     const v = data[k];
     if (!v.total) return;
     const miss = v.total - v.sent;
     const pct = Math.round(v.sent / v.total * 100);
     const cls = pct === 100 ? 'bg-success' : (pct >= 50 ? 'bg-info' : 'bg-warning');
-    html += '<tr><td>' + (k === '__empty' ? '<span class="text-white-50">— ไม่ระบุ —</span>' : esc(k)) + '</td>' +
+    const key = scope + '|' + idx;
+    const open = !miss ? false : !!paTrackState.expanded[key];
+    html += '<tr>' +
+      '<td>' + (miss
+        ? '<button class="btn btn-sm btn-outline-info no-print pa-g-toggle" type="button" data-g-key="' + esc(key) +
+          '" aria-expanded="' + open + '">' + (open ? '▾' : '▸') + '</button> '
+        : '') +
+      (k === '__empty' ? '<span class="text-white-50">— ไม่ระบุ —</span>' : esc(k)) + '</td>' +
       '<td class="text-end">' + v.total + '</td>' +
       '<td class="text-end text-success">' + v.sent + '</td>' +
-      '<td class="text-end ' + (miss ? 'text-danger fw-bold' : '') + '">' + miss + '</td>' +
+      '<td class="text-end ' + (miss ? 'text-danger fw-bold' : '') + '">' +
+        (miss ? miss : '<span class="badge text-bg-success">ส่งครบ</span>') + '</td>' +
       '<td><div class="progress" style="height:18px"><div class="progress-bar ' + cls + '" style="width:' + pct + '%">' + pct + '%</div></div></td></tr>';
+    if (miss) {
+      html += '<tr class="pa-g-detail"' + (open ? '' : ' hidden') + ' data-g-detail="' + esc(key) + '">' +
+        '<td colspan="5"><div class="small">' +
+          '<span class="text-white-50">ยังไม่ส่ง ' + miss + ' คน:</span> ' +
+          v.missing.map(function (p) {
+            return '<span class="badge text-bg-secondary me-1 mb-1">' + esc(p.name) + '</span>';
+          }).join('') +
+        '</div></td></tr>';
+    }
   });
   return html + '</tbody></table></div></div>';
 }
@@ -1214,7 +1237,12 @@ async function renderPaTracking() {
         nav += '<li class="nav-item"><button class="nav-link btn-sm ' + (i === 0 ? 'active' : '') +
           '" data-bs-toggle="tab" data-bs-target="#' + id + '" type="button">' + esc(DIM_LABEL[k]) + '</button></li>';
         panes += '<div class="tab-pane fade ' + (i === 0 ? 'show active' : '') + '" id="' + id + '">' +
-          paGroupTable_((prefix === 'sj' ? 'กลุ่มสาระ' : 'สายชั้น') + ' — ' + DIM_LABEL[k], prefix === 'sj' ? subject : grade) + '</div>';
+          '<div class="d-flex flex-wrap gap-2 mb-2 no-print">' +
+            '<button class="btn btn-sm btn-outline-light" type="button" data-g-all="expand" data-g-scope="' + id + '">ขยายทั้งหมด</button>' +
+            '<button class="btn btn-sm btn-outline-light" type="button" data-g-all="collapse" data-g-scope="' + id + '">ย่อทั้งหมด</button>' +
+            '<span class="small text-white-50 align-self-center">ขยาย/ย่อทุกกลุ่มในตารางนี้</span>' +
+          '</div>' +
+          paGroupTable_((prefix === 'sj' ? 'กลุ่มสาระ' : 'สายชั้น') + ' — ' + DIM_LABEL[k], prefix === 'sj' ? subject : grade, id) + '</div>';
       });
       return nav + '</ul>' + panes + '</div>';
     };
@@ -1257,7 +1285,7 @@ async function renderPaTracking() {
       '</div>';
 
     document.getElementById('trYear').addEventListener('change', function () {
-      paTrackState.year = parseInt(this.value, 10); renderPaTracking();
+      paTrackState.year = parseInt(this.value, 10); paTrackState.expanded = {}; renderPaTracking();
     });
     document.getElementById('trDim').addEventListener('change', function () {
       paTrackState.dim = this.value; renderPaTracking();
@@ -1311,6 +1339,36 @@ async function renderPaTracking() {
         await renderPaTracking();
         msg('ลบลิงก์ทั้งหมดแล้ว ' + r.deleted + ' ราย');
       } catch (err) { msg(err.message, 'danger'); btn.disabled = false; }
+    });
+
+    const groupDetail = function (key) {
+      return Array.from(box.querySelectorAll('.pa-g-detail')).find(function (el) { return el.dataset.gDetail === key; });
+    };
+    const groupToggle = function (key) {
+      return Array.from(box.querySelectorAll('.pa-g-toggle')).find(function (el) { return el.dataset.gKey === key; });
+    };
+    const setGroup = function (key, open) {
+      const detail = groupDetail(key);
+      if (!detail) return;
+      detail.hidden = !open;
+      paTrackState.expanded[key] = open;
+      const btn = groupToggle(key);
+      if (btn) { btn.textContent = open ? '▾' : '▸'; btn.setAttribute('aria-expanded', String(open)); }
+    };
+    box.querySelectorAll('.pa-g-toggle').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const key = this.dataset.gKey;
+        setGroup(key, groupDetail(key).hidden);
+      });
+    });
+    box.querySelectorAll('[data-g-all]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const scope = this.dataset.gScope;
+        const open = this.dataset.gAll === 'expand';
+        Array.from(box.querySelectorAll('.pa-g-detail')).forEach(function (el) {
+          if (el.dataset.gDetail.indexOf(scope + '|') === 0) setGroup(el.dataset.gDetail, open);
+        });
+      });
     });
   } catch (err) {
     box.innerHTML = '<div class="alert alert-danger">' + esc(err.message) + '</div>';
